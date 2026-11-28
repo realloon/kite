@@ -122,33 +122,19 @@ internal abstract class AgentClient(
         return (false, false);
     }
 
-    protected static (int Prompt, int Completion, int Cached) ReadUsage(JsonElement usage) {
-        var promptTokens = ReadInt(usage, "input_tokens", "prompt_tokens");
-        var completionTokens = ReadInt(usage, "output_tokens", "completion_tokens");
-        var details = usage.TryGetProperty("input_token_details", out var inputDetails)
-            ? inputDetails
-            : usage.TryGetProperty("prompt_tokens_details", out var promptDetails)
-                ? promptDetails
-                : usage.TryGetProperty("input_tokens_details", out var inputDetails2)
-                    ? inputDetails2
-                    : default;
-        var cachedTokens = details.ValueKind == JsonValueKind.Object ? ReadInt(details, "cached_tokens") : 0;
-        return (promptTokens, completionTokens, cachedTokens);
+    protected static (int Prompt, int Completion, int Cached) ReadUsage(
+        JsonElement usage,
+        string promptKey,
+        string completionKey,
+        string detailsKey) {
+        var cached = usage.TryGetProperty(detailsKey, out var details) && details.ValueKind == JsonValueKind.Object
+            ? ReadInt(details, "cached_tokens")
+            : 0;
+        return (ReadInt(usage, promptKey), ReadInt(usage, completionKey), cached);
     }
 
-    protected static int ReadInt(JsonElement value, string name, string? fallback = null) {
-        if (value.TryGetProperty(name, out var primary) && primary.TryGetInt32(out var primaryResult)) {
-            return primaryResult;
-        }
-
-        if (fallback is not null &&
-            value.TryGetProperty(fallback, out var secondary) &&
-            secondary.TryGetInt32(out var secondaryResult)) {
-            return secondaryResult;
-        }
-
-        return 0;
-    }
+    protected static int ReadInt(JsonElement value, string name) =>
+        value.TryGetProperty(name, out var element) && element.TryGetInt32(out var result) ? result : 0;
 
     protected static string? ReadString(JsonElement value, string name) =>
         value.TryGetProperty(name, out var property) ? property.GetString() : null;

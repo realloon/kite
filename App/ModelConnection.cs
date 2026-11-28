@@ -15,12 +15,13 @@ internal sealed class ModelConnection(
     public ModelPreset? CurrentModel => Agent?.Model;
 
     public async Task ConnectAsync(CancellationToken ct) {
+        var current = state.Current;
         var provider = catalog.Providers.Count == 1
             ? catalog.Providers[0]
             : await SelectAsync(
                 catalog.Providers,
                 p => p.Id,
-                p => p.Id.Equals(state.Provider, StringComparison.OrdinalIgnoreCase),
+                p => p.Id.Equals(current?.Provider, StringComparison.OrdinalIgnoreCase),
                 ct);
         if (provider is null) return;
 
@@ -43,10 +44,10 @@ internal sealed class ModelConnection(
         auth.Set(provider.Id, trimmedKey);
         auth.Save();
 
-        if (state.Provider is not null &&
-            provider.Id.Equals(state.Provider, StringComparison.OrdinalIgnoreCase) &&
-            catalog.FindModel(provider.Id, state.Model) is { } activeModel) {
-            var variant = state.Variant;
+        if (current is not null &&
+            provider.Id.Equals(current.Provider, StringComparison.OrdinalIgnoreCase) &&
+            catalog.FindModel(provider.Id, current.Model) is { } activeModel) {
+            var variant = current.Variant;
             if (activeModel.Variants.Count > 0 && variant is null) {
                 variant = await SelectVariantAsync(activeModel, ct);
                 if (variant is null) {
@@ -55,7 +56,7 @@ internal sealed class ModelConnection(
                 }
             }
 
-            if (TryActivate(trimmedKey, activeModel, variant, saveState: variant != state.Variant,
+            if (TryActivate(trimmedKey, activeModel, variant, saveState: variant != current.Variant,
                     "Connection refresh failed", out var refreshed)) {
                 view.WriteInfo($"Connected to {provider.Id} · {refreshed.DisplayName}. Ready.");
             }
@@ -63,7 +64,7 @@ internal sealed class ModelConnection(
             return;
         }
 
-        if (state.Provider is not null) {
+        if (current is not null) {
             view.WriteInfo($"Saved API key for {provider.Id}. Use /model to switch models.");
             return;
         }
@@ -71,8 +72,7 @@ internal sealed class ModelConnection(
         var selectedModel = await SelectAsync(
             provider.Models,
             m => m.Id,
-            m => provider.Id.Equals(state.Provider, StringComparison.OrdinalIgnoreCase) &&
-                 m.Id.Equals(state.Model, StringComparison.OrdinalIgnoreCase),
+            _ => false,
             ct);
         if (selectedModel is null) {
             view.WriteInfo("Connection cancelled.");
@@ -100,17 +100,18 @@ internal sealed class ModelConnection(
             return;
         }
 
+        var current = state.Current;
         var selection = await SelectAsync(
             models,
             item => $"{item.Provider.Id}/{item.Model.Id}",
-            item => item.Provider.Id.Equals(state.Provider, StringComparison.OrdinalIgnoreCase) &&
-                    item.Model.Id.Equals(state.Model, StringComparison.OrdinalIgnoreCase),
+            item => item.Provider.Id.Equals(current?.Provider, StringComparison.OrdinalIgnoreCase) &&
+                    item.Model.Id.Equals(current?.Model, StringComparison.OrdinalIgnoreCase),
             ct);
         if (selection == default) return;
 
         string? variant = null;
         if (selection.Model.Variants.Count > 0) {
-            if (state.Variant is { } currentVariant &&
+            if (current?.Variant is { } currentVariant &&
                 selection.Model.Variants.Contains(currentVariant, StringComparer.Ordinal)) {
                 variant = currentVariant;
             } else {
@@ -129,12 +130,12 @@ internal sealed class ModelConnection(
     }
 
     public async Task ChangeVariantAsync(CancellationToken ct) {
-        if (Agent is null) {
+        if (Agent is null || state.Current is not { } current) {
             view.WriteError("Run /connect first.");
             return;
         }
 
-        var (provider, model) = catalog.ResolveSelection(state);
+        var (provider, model) = catalog.ResolveSelection(current);
         var key = auth.Get(provider.Id);
         if (key is null) {
             view.WriteError("No API key. Run /connect first.");
@@ -158,7 +159,7 @@ internal sealed class ModelConnection(
             : SelectAsync(
                 model.Variants,
                 v => v,
-                v => v.Equals(state.Variant, StringComparison.Ordinal),
+                v => v.Equals(state.Current?.Variant, StringComparison.Ordinal),
                 ct);
 
     private async Task<T?> SelectAsync<T>(
@@ -189,13 +190,11 @@ internal sealed class ModelConnection(
         string errorPrefix,
         out AgentClient activated) {
         AgentClient? newAgent = null;
-        var previous = (state.Provider, state.Model, state.Variant);
+        var previous = state.Current;
         try {
             newAgent = AgentFactory.Create(apiKey, model, variant, workspaceContext);
             if (saveState) {
-                state.Provider = model.ProviderId;
-                state.Model = model.Id;
-                state.Variant = variant;
+                state.Current = new ModelSelection(model.ProviderId, model.Id, variant);
                 state.Save();
             }
 
@@ -206,7 +205,7 @@ internal sealed class ModelConnection(
             activated = newAgent;
             return true;
         } catch (Exception ex) {
-            (state.Provider, state.Model, state.Variant) = previous;
+            state.Current = previous;
             newAgent?.Dispose();
             view.WriteError($"{errorPrefix}: {KiteApp.ErrorMessage(ex)}");
             activated = null!;

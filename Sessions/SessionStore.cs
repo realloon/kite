@@ -6,10 +6,6 @@ using Kite.Config;
 namespace Kite.Sessions;
 
 internal sealed class SessionStore(string workspace) {
-    private const string SessionLineType = "session";
-    private const string StateLineType = "state";
-    private const string MessagesLineType = "messages";
-
     // Fixed-width state line for in-place updates; padded with trailing spaces.
     private const int StateRecordBytes = 256;
     private const int TitleLength = 48;
@@ -60,7 +56,7 @@ internal sealed class SessionStore(string workspace) {
             var path = RequireExistingPath(session.Id);
             var updatedAt = DateTimeOffset.UtcNow;
             using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read)) {
-                WriteLine(stream, MessagesLine(updatedAt, messages));
+                WriteLine(stream, new MessagesLine(updatedAt, [.. messages]));
             }
 
             session.Messages.AddRange(messages);
@@ -121,14 +117,13 @@ internal sealed class SessionStore(string workspace) {
     }
 
     public static string Label(Session session, bool active) {
-        var firstUserMessage = session.Messages.OfType<UserMessage>().FirstOrDefault()?.Content;
         string title;
-        if (string.IsNullOrWhiteSpace(firstUserMessage)) {
-            title = "New session";
-        } else if (CompactionService.IsCompactionSummary(firstUserMessage)) {
-            title = CompactionService.ExtractGoalTitle(CompactionService.ExtractSummary(firstUserMessage));
+        if (session.Messages is [SummaryMessage summary, ..]) {
+            title = CompactionService.ExtractGoalTitle(summary.Content);
+        } else if (session.Messages.OfType<UserMessage>().FirstOrDefault() is { } firstUser) {
+            title = new string(firstUser.Content.Where(character => !char.IsControl(character)).ToArray()).Trim();
         } else {
-            title = new string(firstUserMessage.Where(character => !char.IsControl(character)).ToArray()).Trim();
+            title = string.Empty;
         }
 
         if (title.Length == 0) {
@@ -153,59 +148,45 @@ internal sealed class SessionStore(string workspace) {
                 throw new InvalidOperationException($"Session file contains an empty line: {path}:{lineNumber}");
             }
 
-            var line = ParseLine(text, path, lineNumber);
-            switch (line.Type) {
-                case SessionLineType:
+            switch (ParseLine(text, path, lineNumber)) {
+                case HeaderLine header:
                     if (session is not null || lineNumber != 1) {
                         throw new InvalidOperationException(
                             $"Session file has multiple session headers: {path}:{lineNumber}");
                     }
 
                     session = new Session {
-                        Id = Required(line.Id, "id", path, lineNumber),
-                        Workspace = Required(line.Workspace, "workspace", path, lineNumber),
-                        CreatedAt = Required(line.CreatedAt, "createdAt", path, lineNumber)
+                        Id = header.Id,
+                        Workspace = header.Workspace,
+                        CreatedAt = header.CreatedAt
                     };
                     break;
-                case StateLineType:
+                case StateLine state:
                     if (session is null) {
                         throw new InvalidOperationException(
                             $"Session state appears before the header: {path}:{lineNumber}");
                     }
 
-                    session.UpdatedAt = Required(line.UpdatedAt, "updatedAt", path, lineNumber);
-                    session.Cost = line.Cost;
-                    session.PromptTokens = line.PromptTokens;
-                    session.CompletionTokens = line.CompletionTokens;
-                    session.CachedTokens = line.CachedTokens;
-                    session.LastPromptTokens = line.LastPromptTokens;
+                    session.UpdatedAt = state.UpdatedAt;
+                    session.Cost = state.Cost;
+                    session.PromptTokens = state.PromptTokens;
+                    session.CompletionTokens = state.CompletionTokens;
+                    session.CachedTokens = state.CachedTokens;
+                    session.LastPromptTokens = state.LastPromptTokens;
                     break;
-                case MessagesLineType:
+                case MessagesLine batch:
                     if (session is null) {
                         throw new InvalidOperationException(
                             $"Session messages appear before the header: {path}:{lineNumber}");
                     }
 
-                    var batch = line.Messages
-                                ?? throw new InvalidOperationException(
-                                    $"Session message batch is missing: {path}:{lineNumber}");
-                    if (batch.Count == 0) {
+                    if (batch.Messages.Count == 0) {
                         throw new InvalidOperationException($"Session message batch is empty: {path}:{lineNumber}");
                     }
 
-                    session.UpdatedAt = Required(line.UpdatedAt, "updatedAt", path, lineNumber);
-                    foreach (var dto in batch) {
-                        if (dto is null) {
-                            throw new InvalidOperationException($"Session '{session.Id}' contains an invalid message");
-                        }
-
-                        session.Messages.Add(dto.ToMessage(session.Id));
-                    }
-
+                    session.UpdatedAt = batch.UpdatedAt;
+                    session.Messages.AddRange(batch.Messages);
                     break;
-                default:
-                    throw new InvalidOperationException(
-                        $"Unknown session line type '{line.Type}': {path}:{lineNumber}");
             }
         }
 
@@ -230,12 +211,6 @@ internal sealed class SessionStore(string workspace) {
             throw new InvalidOperationException($"Session line is invalid: {path}:{lineNumber}: {ex.Message}", ex);
         }
     }
-
-    private static T Required<T>(T? value, string name, string path, int lineNumber) where T : class =>
-        value ?? throw new InvalidOperationException($"Session line is missing '{name}': {path}:{lineNumber}");
-
-    private static T Required<T>(T? value, string name, string path, int lineNumber) where T : struct =>
-        value ?? throw new InvalidOperationException($"Session line is missing '{name}': {path}:{lineNumber}");
 
     private void ValidateIdentity(Session session, bool checkWorkspace) {
         if (!Guid.TryParseExact(session.Id, "N", out _)) {
@@ -264,32 +239,10 @@ internal sealed class SessionStore(string workspace) {
             : throw new InvalidOperationException($"Session file does not exist: {path}");
     }
 
-    private static SessionLine HeaderLine(Session session) => new() {
-        Type = SessionLineType,
-        Id = session.Id,
-        Workspace = session.Workspace,
-        CreatedAt = session.CreatedAt
-    };
-
-    private static SessionLine StateLine(Session session) => new() {
-        Type = StateLineType,
-        UpdatedAt = session.UpdatedAt,
-        Cost = session.Cost,
-        PromptTokens = session.PromptTokens,
-        CompletionTokens = session.CompletionTokens,
-        CachedTokens = session.CachedTokens,
-        LastPromptTokens = session.LastPromptTokens
-    };
-
-    private static SessionLine MessagesLine(DateTimeOffset updatedAt, IReadOnlyList<ConversationMessage> messages) =>
-        new() {
-            Type = MessagesLineType,
-            UpdatedAt = updatedAt,
-            Messages = [.. messages.Select(MessageDto.FromMessage)]
-        };
-
     private static byte[] StateRecord(Session session) {
-        var json = JsonSerializer.Serialize(StateLine(session), SessionJsonContext.Default.SessionLine);
+        var state = new StateLine(session.UpdatedAt, session.Cost, session.PromptTokens, session.CompletionTokens,
+            session.CachedTokens, session.LastPromptTokens);
+        var json = JsonSerializer.Serialize<SessionLine>(state, SessionJsonContext.Default.SessionLine);
         var content = Utf8.GetByteCount(json);
         if (content + 1 > StateRecordBytes) {
             throw new InvalidOperationException(
@@ -305,10 +258,10 @@ internal sealed class SessionStore(string workspace) {
 
     private static void WriteNewFile(string path, FileMode mode, Session session) {
         using var stream = new FileStream(path, mode, FileAccess.Write, FileShare.Read);
-        WriteLine(stream, HeaderLine(session));
+        WriteLine(stream, new HeaderLine(session.Id, session.Workspace, session.CreatedAt));
         stream.Write(StateRecord(session));
         if (session.Messages.Count > 0) {
-            WriteLine(stream, MessagesLine(session.UpdatedAt, session.Messages));
+            WriteLine(stream, new MessagesLine(session.UpdatedAt, session.Messages));
         }
     }
 

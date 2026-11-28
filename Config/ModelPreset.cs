@@ -3,19 +3,36 @@ using System.Text.Json.Serialization;
 
 namespace Kite.Config;
 
+[JsonConverter(typeof(JsonStringEnumConverter<ModelApi>))]
 internal enum ModelApi {
     Responses,
     Completions
 }
 
-internal sealed record ProviderPreset(string Id, string BaseUrl, IReadOnlyList<ModelPreset> Models);
+internal sealed class ProviderPreset {
+    public required string Id { get; init; }
+    public required string BaseUrl { get; init; }
+    public required List<ModelPreset> Models { get; init; }
+}
 
-internal sealed record ModelLimit(int Context, int Output);
+internal sealed class ModelLimit {
+    public int Context { get; init; } = 32_768;
+    public int Output { get; init; } = 4_096;
+}
 
 internal sealed record ModelPrice(double Input, double Output, double CacheRead, double CacheWrite = 0);
 
-internal sealed record ModelCost(string Currency, ModelPrice Peak, ModelPrice OffPeak) {
-    public ModelPrice CurrentPrice() {
+[JsonConverter(typeof(ModelCostConverter))]
+internal abstract record ModelCost(string Currency) {
+    public abstract ModelPrice CurrentPrice();
+}
+
+internal sealed record FlatCost(string Currency, ModelPrice Price) : ModelCost(Currency) {
+    public override ModelPrice CurrentPrice() => Price;
+}
+
+internal sealed record TieredCost(string Currency, ModelPrice Peak, ModelPrice OffPeak) : ModelCost(Currency) {
+    public override ModelPrice CurrentPrice() {
         var cst = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
         var isWorkday = cst.DayOfWeek is >= DayOfWeek.Monday and <= DayOfWeek.Friday;
         var time = cst.TimeOfDay;
@@ -25,63 +42,49 @@ internal sealed record ModelCost(string Currency, ModelPrice Peak, ModelPrice Of
     }
 }
 
-internal sealed record ModelPreset(
-    string Id,
-    ModelApi Api,
-    string ProviderId,
-    string BaseUrl,
-    ModelLimit Limit,
-    string Instructions,
-    IReadOnlyList<string> Variants,
-    IReadOnlyList<JsonElement> Tools,
-    ModelCost Cost);
+internal sealed class ModelCostConverter : JsonConverter<ModelCost> {
+    public override ModelCost Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var root = document.RootElement;
+        var currency = root.TryGetProperty("currency", out var prop) && prop.GetString() is { Length: > 0 } value
+            ? value
+            : "$";
 
-internal sealed class RawProviderPreset {
-    public string? Id { get; set; }
-    public string? BaseUrl { get; set; }
-    public List<RawModelPreset>? Models { get; set; }
+        return root.TryGetProperty("peak", out var peak)
+            ? new TieredCost(currency, ReadPrice(peak), ReadPrice(root.GetProperty("off_peak")))
+            : new FlatCost(currency, ReadPrice(root));
+    }
+
+    public override void Write(Utf8JsonWriter writer, ModelCost value, JsonSerializerOptions options) =>
+        throw new NotSupportedException();
+
+    private static ModelPrice ReadPrice(JsonElement element) => new(
+        element.GetProperty("input").GetDouble(),
+        element.GetProperty("output").GetDouble(),
+        element.GetProperty("cache_read").GetDouble(),
+        element.TryGetProperty("cache_write", out var cacheWrite) ? cacheWrite.GetDouble() : 0);
 }
 
-internal sealed class RawModelLimit {
-    public int? Context { get; set; }
-    public int? Output { get; set; }
-}
+internal sealed class ModelPreset {
+    public required string Id { get; init; }
+    public ModelApi Api { get; init; } = ModelApi.Responses;
 
-internal sealed class RawModelPreset {
-    public string? Id { get; set; }
-    public string? Api { get; set; }
-    public string? BaseUrl { get; set; }
-    public RawModelLimit? Limit { get; set; }
-    public string? Instructions { get; set; }
-    public List<string>? Variants { get; set; }
-    public List<JsonElement>? Tools { get; set; }
-    public RawModelCost? Cost { get; set; }
-}
+    [JsonIgnore]
+    public string ProviderId { get; private set; } = string.Empty;
 
-internal sealed class RawModelCost {
-    public string? Currency { get; set; }
-    public double? Input { get; set; }
-    public double? Output { get; set; }
+    public string BaseUrl { get; set; } = string.Empty;
+    public ModelLimit Limit { get; init; } = new();
+    public string Instructions { get; set; } = "$default";
+    public List<string> Variants { get; init; } = [];
+    public List<JsonElement> Tools { get; init; } = [];
+    public required ModelCost Cost { get; init; }
 
-    [JsonPropertyName("cache_write")]
-    public double? CacheWrite { get; set; }
+    internal void Bind(ProviderPreset provider) {
+        ProviderId = provider.Id;
+        if (string.IsNullOrWhiteSpace(BaseUrl)) {
+            BaseUrl = provider.BaseUrl;
+        }
 
-    [JsonPropertyName("cache_read")]
-    public double? CacheRead { get; set; }
-
-    public RawModelPrice? Peak { get; set; }
-
-    [JsonPropertyName("off_peak")]
-    public RawModelPrice? OffPeak { get; set; }
-}
-
-internal sealed class RawModelPrice {
-    public double? Input { get; set; }
-    public double? Output { get; set; }
-
-    [JsonPropertyName("cache_write")]
-    public double? CacheWrite { get; set; }
-
-    [JsonPropertyName("cache_read")]
-    public double? CacheRead { get; set; }
+        Instructions = PromptStore.Resolve(Instructions);
+    }
 }

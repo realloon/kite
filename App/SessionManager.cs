@@ -446,8 +446,7 @@ internal sealed class SessionManager {
                 _activeTranscript.TruncateEntries(snapshot.EntryIndex);
                 prompt = snapshot.Prompt;
             } else {
-                var lastUserIndex = _activeTranscript.Session.Messages.FindLastIndex(message =>
-                    message is UserMessage user && !CompactionService.IsCompactionSummary(user.Content));
+                var lastUserIndex = _activeTranscript.Session.Messages.FindLastIndex(message => message is UserMessage);
                 if (lastUserIndex < 0) {
                     _view.WriteError("Nothing to undo in this session.");
                     return;

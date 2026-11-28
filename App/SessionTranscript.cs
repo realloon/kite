@@ -46,9 +46,9 @@ internal sealed class SessionTranscript(Session session) {
                 case FunctionCallMessage call:
                     AddEntry(TranscriptEntryKind.Tool, ToolCall.FormatPreview(call.Name, call.Arguments));
                     break;
-                case UserMessage user when CompactionService.IsCompactionSummary(user.Content):
+                case SummaryMessage summary:
                     AddEntry(TranscriptEntryKind.Info, CompactionService.DividerText);
-                    AddEntry(TranscriptEntryKind.Assistant, CompactionService.ExtractSummary(user.Content));
+                    AddEntry(TranscriptEntryKind.Assistant, summary.Content);
                     break;
                 case UserMessage user:
                     AddEntry(TranscriptEntryKind.User, user.Content);

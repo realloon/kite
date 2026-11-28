@@ -90,9 +90,11 @@ internal sealed class ResponsesAgent(
                 }
                 case "response.completed":
                 case "response.incomplete": {
-                    var container = root.TryGetProperty("response", out var res) ? res : root;
-                    if (container.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object) {
-                        (promptTokens, completionTokens, cachedTokens) = ReadUsage(usage);
+                    if (root.TryGetProperty("response", out var res) &&
+                        res.TryGetProperty("usage", out var usage) &&
+                        usage.ValueKind == JsonValueKind.Object) {
+                        (promptTokens, completionTokens, cachedTokens) =
+                            ReadUsage(usage, "input_tokens", "output_tokens", "input_tokens_details");
                     }
 
                     calls = ReadFunctionCalls(root);
@@ -125,6 +127,7 @@ internal sealed class ResponsesAgent(
 
     private static InputItem ToInputItem(ConversationMessage message) => message switch {
         UserMessage user => new InputItem { Role = "user", Content = user.Content },
+        SummaryMessage summary => new InputItem { Role = "user", Content = summary.ToPromptText() },
         AssistantMessage assistant => new InputItem { Role = "assistant", Content = assistant.Content },
         FunctionCallMessage call => new InputItem {
             Type = "function_call",
@@ -150,7 +153,7 @@ internal sealed class ResponsesAgent(
             .. output.EnumerateArray()
                 .Where(item => ReadString(item, "type") == "function_call")
                 .Select(item => new ToolCall(
-                    ReadString(item, "call_id") ?? ReadString(item, "id") ?? string.Empty,
+                    ReadString(item, "call_id") ?? string.Empty,
                     ReadString(item, "name") ?? string.Empty,
                     ReadString(item, "arguments") ?? string.Empty))
         ];

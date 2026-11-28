@@ -1,9 +1,9 @@
 namespace Kite.Config;
 
+internal sealed record ModelSelection(string Provider, string Model, string? Variant = null);
+
 internal sealed class KiteState {
-    public string? Provider { get; set; }
-    public string? Model { get; set; }
-    public string? Variant { get; set; }
+    public ModelSelection? Current { get; set; }
 
     public static KiteState Load() {
         var state = JsonFile.Load(Paths.State, ConfigJsonContext.Default.KiteState, "state");
@@ -12,28 +12,12 @@ internal sealed class KiteState {
     }
 
     public void Validate() {
-        if (Provider is null) {
-            if (Model is not null || Variant is not null) {
-                throw new InvalidOperationException("State cannot set model or variant without a provider");
-            }
+        if (Current is null) return;
 
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(Provider)) {
-            throw new InvalidOperationException("State contains an empty provider");
-        }
-
-        if (Model is null) {
-            if (Variant is not null) {
-                throw new InvalidOperationException("State cannot set a variant without a model");
-            }
-
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(Model) || (Variant is not null && string.IsNullOrWhiteSpace(Variant))) {
-            throw new InvalidOperationException("State contains an empty model or variant");
+        if (string.IsNullOrWhiteSpace(Current.Provider) ||
+            string.IsNullOrWhiteSpace(Current.Model) ||
+            (Current.Variant is not null && string.IsNullOrWhiteSpace(Current.Variant))) {
+            throw new InvalidOperationException("State contains an empty provider, model, or variant");
         }
     }
 

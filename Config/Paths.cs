@@ -12,7 +12,6 @@ internal static class Paths {
     public static string DataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".kite");
 
-    public static string Presets => Path.Combine(DataDirectory, "presets.json");
     public static string Auth => Path.Combine(DataDirectory, "auth.json");
     public static string State => Path.Combine(DataDirectory, "state.json");
     public static string Sessions => Path.Combine(DataDirectory, "sessions");

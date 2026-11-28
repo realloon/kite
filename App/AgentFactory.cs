@@ -15,17 +15,17 @@ internal static class AgentFactory {
     internal static AgentClient? FromState(ModelCatalog catalog, KiteAuth auth, KiteState state,
         string workspaceContext) {
         state.Validate();
-        if (state.Provider is null || state.Model is null) {
+        if (state.Current is not { } selection) {
             return null;
         }
 
-        var (provider, model) = catalog.ResolveSelection(state);
-        if (model.Variants.Count > 0 && state.Variant is null) {
+        var (provider, model) = catalog.ResolveSelection(selection);
+        if (model.Variants.Count > 0 && selection.Variant is null) {
             return null;
         }
 
         var apiKey = auth.Get(provider.Id);
-        return apiKey is null ? null : Create(apiKey, model, state.Variant, workspaceContext);
+        return apiKey is null ? null : Create(apiKey, model, selection.Variant, workspaceContext);
     }
 
     internal static AgentClient Create(string apiKey, ModelPreset model, string? variant, string workspaceContext) {

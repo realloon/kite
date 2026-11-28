@@ -1,12 +1,20 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Kite.Agent;
 
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(UserMessage), "user")]
+[JsonDerivedType(typeof(AssistantMessage), "assistant")]
+[JsonDerivedType(typeof(FunctionCallMessage), "function_call")]
+[JsonDerivedType(typeof(FunctionCallOutputMessage), "function_call_output")]
+[JsonDerivedType(typeof(SummaryMessage), "summary")]
 internal abstract record ConversationMessage {
     public static UserMessage User(string text) => new(text);
     public static AssistantMessage Assistant(string text) => new(text);
     public static FunctionCallMessage FunctionCall(ToolCall call) => new(call.Id, call.Name, call.Arguments);
     public static FunctionCallOutputMessage FunctionCallOutput(string callId, string output) => new(callId, output);
+    public static SummaryMessage Summary(string summary) => new(summary);
 }
 
 internal sealed record UserMessage(string Content) : ConversationMessage;
@@ -16,6 +24,11 @@ internal sealed record AssistantMessage(string Content) : ConversationMessage;
 internal sealed record FunctionCallMessage(string CallId, string Name, string Arguments) : ConversationMessage;
 
 internal sealed record FunctionCallOutputMessage(string CallId, string Output) : ConversationMessage;
+
+internal sealed record SummaryMessage(string Content) : ConversationMessage {
+    public string ToPromptText() =>
+        $"The conversation history before this point was compacted into the following summary:\n\n<summary>\n{Content}\n</summary>";
+}
 
 internal enum AgentEventKind {
     TextDelta,

@@ -92,7 +92,8 @@ internal sealed class CompletionsAgent(
             }
 
             if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object) {
-                (promptTokens, completionTokens, cachedTokens) = ReadUsage(usage);
+                (promptTokens, completionTokens, cachedTokens) =
+                    ReadUsage(usage, "prompt_tokens", "completion_tokens", "prompt_tokens_details");
             }
 
             return false;
@@ -135,7 +136,7 @@ internal sealed class CompletionsAgent(
 
     // Advertised on every request (including compaction) to preserve prefix cache.
     private List<JsonElement> BuildTools() => [
-        .. Model.Tools.Select(WrapModelTool),
+        .. Model.Tools,
         .. LocalTools.Select(WrapFunctionTool)
     ];
 
@@ -148,17 +149,6 @@ internal sealed class CompletionsAgent(
             }
         },
         AgentJsonContext.Default.CompletionsToolDto);
-
-    private static JsonElement WrapModelTool(JsonElement tool) {
-        if (tool.TryGetProperty("function", out _) ||
-            !tool.TryGetProperty("name", out var name) ||
-            !tool.TryGetProperty("parameters", out var parameters)) {
-            return tool;
-        }
-
-        var desc = ReadString(tool, "description") ?? string.Empty;
-        return WrapFunctionTool(new ToolDefinition(name.GetString() ?? string.Empty, desc, parameters));
-    }
 
     private List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> conversation) {
         var messages = new List<ChatMessage> { new() { Role = "system", Content = Instructions } };
@@ -187,6 +177,10 @@ internal sealed class CompletionsAgent(
                 case UserMessage user:
                     pendingToolCalls = null;
                     messages.Add(new ChatMessage { Role = "user", Content = user.Content });
+                    break;
+                case SummaryMessage summary:
+                    pendingToolCalls = null;
+                    messages.Add(new ChatMessage { Role = "user", Content = summary.ToPromptText() });
                     break;
                 case AssistantMessage assistant:
                     pendingToolCalls = null;

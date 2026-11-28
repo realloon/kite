@@ -6,7 +6,7 @@ namespace Kite.Config;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
-[JsonSerializable(typeof(Presets))]
+[JsonSerializable(typeof(ModelCatalog.PresetCatalog))]
 [JsonSerializable(typeof(KiteAuth))]
 [JsonSerializable(typeof(KiteState))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;

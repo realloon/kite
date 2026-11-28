@@ -9,8 +9,7 @@ if (args.Contains("--version") || args.Contains("-v")) {
     return 0;
 }
 
-var presets = Presets.Load();
-var catalog = new ModelCatalog(presets);
+var catalog = ModelCatalog.Load();
 var auth = KiteAuth.Load();
 var state = KiteState.Load();
 var workspace = Directory.GetCurrentDirectory();

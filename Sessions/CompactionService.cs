@@ -4,11 +4,6 @@ using Kite.Agent;
 namespace Kite.Sessions;
 
 internal static class CompactionService {
-    private const string CompactionHeader =
-        "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
-
-    private const string CompactionFooter = "\n</summary>";
-
     public const int KeepRecentTurns = 3;
     public const string DividerText = "Context compacted";
 
@@ -59,14 +54,10 @@ internal static class CompactionService {
                                                       {SummaryFormatAndRules}
                                                       """;
 
-    public static bool IsCompactionSummary(string content) =>
-        content.StartsWith(CompactionHeader, StringComparison.Ordinal) &&
-        content.EndsWith(CompactionFooter, StringComparison.Ordinal);
-
     // Cuts on user messages so tool calls are never split from their outputs.
     public static CompactionSplit? TrySplit(IReadOnlyList<ConversationMessage> messages) {
-        var hasSummary = messages is [UserMessage first, ..] && IsCompactionSummary(first.Content);
-        var olderFrom = hasSummary ? 1 : 0;
+        var previousSummary = messages is [SummaryMessage first, ..] ? first.Content : null;
+        var olderFrom = previousSummary is not null ? 1 : 0;
         var turnStarts = new List<int>();
         for (var index = olderFrom; index < messages.Count; index++) {
             if (messages[index] is UserMessage) {
@@ -82,21 +73,13 @@ internal static class CompactionService {
         return new CompactionSplit(
             [.. messages.Skip(olderFrom).Take(cut - olderFrom)],
             [.. messages.Skip(cut)],
-            hasSummary ? ExtractSummary(((UserMessage)messages[0]).Content) : null);
+            previousSummary);
     }
 
     internal sealed record CompactionSplit(
         IReadOnlyList<ConversationMessage> Older,
         IReadOnlyList<ConversationMessage> Retained,
         string? PreviousSummary);
-
-    public static string ExtractSummary(string content) {
-        if (!IsCompactionSummary(content)) {
-            return content;
-        }
-
-        return content[CompactionHeader.Length..^CompactionFooter.Length].Trim();
-    }
 
     public static string ExtractGoalTitle(string summary) {
         var inGoal = false;
@@ -120,7 +103,7 @@ internal static class CompactionService {
 
     public static IReadOnlyList<ConversationMessage> CreateCompactedMessages(
         string summary, IReadOnlyList<ConversationMessage> retained) => [
-        ConversationMessage.User($"{CompactionHeader}{summary.Trim()}{CompactionFooter}"), .. retained
+        ConversationMessage.Summary(summary.Trim()), .. retained
     ];
 
     // Appended after real conversation items to keep the request prefix-cacheable.
