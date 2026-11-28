@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 
 namespace Kite.Ui;
 
@@ -107,18 +109,22 @@ internal sealed class InputLine {
                     case ConsoleKey.D when alt:
                         DeleteWordForwardLocked();
                         break;
-                    case ConsoleKey.Backspace when _caret > 0:
-                        _text = _text.Remove(_caret - 1, 1);
-                        _caret -= 1;
+                    case ConsoleKey.Backspace when _caret > 0: {
+                        var prev = PrevElementIndex(_text, _caret);
+                        _text = _text.Remove(prev, _caret - prev);
+                        _caret = prev;
                         break;
-                    case ConsoleKey.Delete when _caret < _text.Length:
-                        _text = _text.Remove(_caret, 1);
+                    }
+                    case ConsoleKey.Delete when _caret < _text.Length: {
+                        var next = NextElementIndex(_text, _caret);
+                        _text = _text.Remove(_caret, next - _caret);
                         break;
+                    }
                     case ConsoleKey.LeftArrow when _caret > 0:
-                        _caret -= 1;
+                        _caret = PrevElementIndex(_text, _caret);
                         break;
                     case ConsoleKey.RightArrow when _caret < _text.Length:
-                        _caret += 1;
+                        _caret = NextElementIndex(_text, _caret);
                         break;
                     case ConsoleKey.Home:
                     case ConsoleKey.A when ctrl:
@@ -179,52 +185,139 @@ internal sealed class InputLine {
         lock (_gate) {
             width = Math.Max(1, width);
             var available = Math.Max(1, width - PrefixWidth);
-            var display = masked ? Mask(_text) : _text;
-            var lines = Wrap(display, width);
-            var caretLines = Wrap(display[.._caret], width);
-            var caretWidth = CellTextLayout.CellWidth(caretLines[^1]) - PrefixWidth;
-            var caretRow = caretLines.Count - 1;
-            var caretColumn = PrefixWidth + caretWidth + 1;
+            return LayoutWithCaret(_text, _caret, masked, width, available);
+        }
+    }
 
-            // A full row's caret goes to the next row (before a newline: last column), created when nothing follows.
-            if (caretWidth >= available) {
-                if (_caret < display.Length && display[_caret] == '\n') {
-                    caretColumn = width;
-                } else {
-                    caretRow += 1;
-                    caretColumn = PrefixWidth + 1;
-                    if (caretRow >= lines.Count) {
-                        lines.Add(InputPrefix);
-                    }
+    internal static InputLayout LayoutWithCaret(string text, int caret, bool masked, int width, int available) {
+        var lines = new List<string>();
+        var current = new StringBuilder(InputPrefix);
+        var currentWidth = 0;
+        var caretRow = -1;
+        var caretCol = 0;
+
+        for (var i = 0; i < text.Length;) {
+            var ch = text[i];
+            if (ch == '\r') {
+                if (i == caret) {
+                    caretRow = lines.Count;
+                    caretCol = currentWidth;
                 }
+
+                i += 1;
+                continue;
             }
 
-            return new InputLayout(lines, caretRow, caretColumn);
-        }
-    }
+            if (ch == '\n') {
+                if (i == caret) {
+                    caretRow = lines.Count;
+                    caretCol = currentWidth;
+                }
 
-    private static string Mask(string text) {
-        var chars = text.ToCharArray();
-        for (var index = 0; index < chars.Length; index++) {
-            if (chars[index] != '\n') {
-                chars[index] = '•';
+                lines.Add(current.ToString());
+                current.Clear();
+                current.Append(InputPrefix);
+                currentWidth = 0;
+                i += 1;
+                continue;
+            }
+
+            if (ch == '\t') {
+                var spaces = masked ? "•" : "    ";
+                var tabWidth = masked ? 1 : 4;
+                if (currentWidth > 0 && currentWidth + tabWidth > available) {
+                    lines.Add(current.ToString());
+                    current.Clear();
+                    current.Append(InputPrefix);
+                    currentWidth = 0;
+                }
+
+                if (i == caret) {
+                    caretRow = lines.Count;
+                    caretCol = currentWidth;
+                }
+
+                current.Append(spaces);
+                currentWidth += tabWidth;
+                i += 1;
+                continue;
+            }
+
+            var elemLen = StringInfo.GetNextTextElementLength(text.AsSpan(i));
+            var elem = text.AsSpan(i, elemLen);
+            if (elemLen == 1 && (ch < 0x20 || ch is >= (char)0x7F and <= (char)0x9F)) {
+                if (i == caret) {
+                    caretRow = lines.Count;
+                    caretCol = currentWidth;
+                }
+
+                i += 1;
+                continue;
+            }
+
+            var elemWidth = masked ? 1 : CellTextLayout.CellWidth(elem);
+            if (currentWidth > 0 && currentWidth + elemWidth > available) {
+                lines.Add(current.ToString());
+                current.Clear();
+                current.Append(InputPrefix);
+                currentWidth = 0;
+            }
+
+            if (caretRow < 0 && caret >= i && caret < i + elemLen) {
+                caretRow = lines.Count;
+                caretCol = currentWidth;
+            }
+
+            if (masked) {
+                current.Append('•');
+            } else {
+                current.Append(elem);
+            }
+
+            currentWidth += elemWidth;
+            i += elemLen;
+        }
+
+        lines.Add(current.ToString());
+
+        if (caretRow < 0) {
+            // Caret at end of input: wrap onto a fresh visual row when the last row is full.
+            if (currentWidth >= available) {
+                lines.Add(InputPrefix);
+                caretRow = lines.Count - 1;
+                caretCol = 0;
+            } else {
+                caretRow = lines.Count - 1;
+                caretCol = currentWidth;
             }
         }
 
-        return new string(chars);
+        var caretColumn = Math.Clamp(PrefixWidth + caretCol + 1, PrefixWidth + 1, width);
+        return new InputLayout(lines, caretRow, caretColumn);
     }
 
-    private static List<string> Wrap(string text, int width) {
-        var layout = new CellTextLayout();
-        layout.SetWidth(width - PrefixWidth);
-        layout.Append(text);
-        var lines = new List<string>(layout.LineCount);
-        for (var index = 0; index < layout.LineCount; index++) {
-            lines.Add(InputPrefix + layout.GetLine(index));
+    internal static int PrevElementIndex(string text, int index) {
+        if (index <= 0) {
+            return 0;
         }
 
-        return lines;
+        var pos = text.LastIndexOf('\n', index - 1) + 1;
+        if (pos == index) {
+            return index - 1;
+        }
+
+        while (true) {
+            var next = pos + StringInfo.GetNextTextElementLength(text.AsSpan(pos));
+            if (next >= index) {
+                return pos;
+            }
+
+            pos = next;
+        }
     }
+
+    internal static int NextElementIndex(string text, int index) =>
+        index >= text.Length ? text.Length : index + StringInfo.GetNextTextElementLength(text.AsSpan(index));
 
     private void Reset() {
         lock (_gate) {
@@ -276,17 +369,23 @@ internal sealed class InputLine {
 
     private int FindWordBoundaryLeftLocked(int start) {
         var index = start;
-        while (index > 0 && char.IsWhiteSpace(_text[index - 1])) {
-            index -= 1;
+        while (index > 0) {
+            var prev = PrevElementIndex(_text, index);
+            if (!char.IsWhiteSpace(_text[prev])) break;
+
+            index = prev;
         }
 
         if (index == 0) {
             return 0;
         }
 
-        var targetClass = GetCharClass(_text[index - 1]);
-        while (index > 0 && GetCharClass(_text[index - 1]) == targetClass) {
-            index -= 1;
+        var targetClass = GetCharClass(_text[PrevElementIndex(_text, index)]);
+        while (index > 0) {
+            var prev = PrevElementIndex(_text, index);
+            if (GetCharClass(_text[prev]) != targetClass) break;
+
+            index = prev;
         }
 
         return index;
@@ -295,7 +394,7 @@ internal sealed class InputLine {
     private int FindWordBoundaryRightLocked(int start) {
         var index = start;
         while (index < _text.Length && char.IsWhiteSpace(_text[index])) {
-            index += 1;
+            index = NextElementIndex(_text, index);
         }
 
         if (index >= _text.Length) {
@@ -304,7 +403,7 @@ internal sealed class InputLine {
 
         var targetClass = GetCharClass(_text[index]);
         while (index < _text.Length && GetCharClass(_text[index]) == targetClass) {
-            index += 1;
+            index = NextElementIndex(_text, index);
         }
 
         return index;

@@ -45,22 +45,78 @@ internal sealed record AgentReply(int PromptTokens, int CompletionTokens, int Ca
 }
 
 internal sealed record ToolCall(string Id, string Name, string Arguments) {
-    private const int PreviewLength = 120;
+    private static readonly string[] PatchMarkers = ["*** Update File:", "*** Add File:", "*** Delete File:"];
 
     public string Preview => FormatPreview(Name, Arguments);
 
     public static string FormatPreview(string name, string arguments) {
-        var preview = arguments
+        var preview = ExtractDetail(name, arguments)
             .Replace('\r', ' ')
             .Replace('\n', ' ')
-            .Replace('\t', ' ');
-        if (preview.Length > PreviewLength) {
-            preview = $"{preview[..(PreviewLength - 1)]}…";
-        }
+            .Replace('\t', ' ')
+            .Trim();
 
         return preview.Length == 0
             ? $"• {name}"
             : $"• {name} {preview}";
+    }
+
+    private static string ExtractDetail(string name, string arguments) {
+        try {
+            using var document = JsonDocument.Parse(arguments);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) {
+                return arguments;
+            }
+
+            switch (name) {
+                case "patch" when
+                    root.TryGetProperty("patchText", out var patchText) &&
+                    patchText.ValueKind == JsonValueKind.String &&
+                    patchText.GetString() is { } rawPatch &&
+                    ExtractPatchPaths(rawPatch) is { Length: > 0 } paths:
+                    return paths;
+                case "read" or "write" when
+                    root.TryGetProperty("path", out var path) &&
+                    path.ValueKind == JsonValueKind.String &&
+                    path.GetString() is { } pathValue:
+                    return pathValue;
+            }
+
+            string? singleValue = null;
+            var count = 0;
+            foreach (var property in root.EnumerateObject()) {
+                count += 1;
+                if (count > 1 || property.Value.ValueKind != JsonValueKind.String) {
+                    return arguments;
+                }
+
+                singleValue = property.Value.GetString();
+            }
+
+            return count == 0 ? string.Empty : singleValue ?? arguments;
+        } catch (JsonException) {
+            return arguments;
+        }
+    }
+
+    private static string ExtractPatchPaths(string patchText) {
+        var paths = new List<string>();
+        foreach (var rawLine in patchText.Split('\n')) {
+            var line = rawLine.AsSpan().TrimEnd('\r');
+            foreach (var marker in PatchMarkers) {
+                if (!line.StartsWith(marker, StringComparison.Ordinal)) continue;
+
+                var path = line[marker.Length..].Trim();
+                if (!path.IsEmpty) {
+                    paths.Add(path.ToString());
+                }
+
+                break;
+            }
+        }
+
+        return string.Join(", ", paths);
     }
 }
 

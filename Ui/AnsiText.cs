@@ -105,7 +105,7 @@ internal static class AnsiText {
         return sb.ToString();
     }
 
-    private static int SkipEscapeSequence(ReadOnlySpan<char> text, int index) {
+    internal static int SkipEscapeSequence(ReadOnlySpan<char> text, int index) {
         index += 1;
         if (index >= text.Length || text[index] != '[') {
             return index;

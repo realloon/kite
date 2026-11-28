@@ -719,7 +719,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
     }
 
     private void RemoveEmptyEntryLocked(TranscriptEntry? entry) {
-        if (entry is null || entry.Content.Length > 0 || !_entries.Remove(entry)) return;
+        if (entry is null || !entry.IsEmpty || !_entries.Remove(entry)) return;
 
         _totalLines -= entry.DisplayLineCount + 1;
         _dirty = true;
