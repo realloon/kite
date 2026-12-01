@@ -27,6 +27,8 @@ internal static class Skills {
                     destination.TryAdd(skill.Name, skill);
                 }
             }
-        } catch (Exception) { }
+        } catch (Exception) {
+            // ignored
+        }
     }
 }

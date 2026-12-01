@@ -20,7 +20,7 @@ internal sealed class ModelLimit {
     public int Output { get; init; } = 4_096;
 }
 
-internal sealed record ModelPrice(double Input, double Output, double CacheRead, double CacheWrite = 0);
+internal sealed record ModelPrice(double Input, double Output, double CacheRead);
 
 [JsonConverter(typeof(ModelCostConverter))]
 internal abstract record ModelCost(string Currency) {
@@ -61,8 +61,7 @@ internal sealed class ModelCostConverter : JsonConverter<ModelCost> {
     private static ModelPrice ReadPrice(JsonElement element) => new(
         element.GetProperty("input").GetDouble(),
         element.GetProperty("output").GetDouble(),
-        element.GetProperty("cache_read").GetDouble(),
-        element.TryGetProperty("cache_write", out var cacheWrite) ? cacheWrite.GetDouble() : 0);
+        element.GetProperty("cache_read").GetDouble());
 }
 
 internal sealed class ModelPreset {

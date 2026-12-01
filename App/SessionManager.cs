@@ -240,9 +240,10 @@ internal sealed class SessionManager {
             }
 
             foreach (var call in calls) {
-                transcript.AddTool(call.Preview);
+                var preview = call.FormatPreview(transcript.Session.Workspace);
+                transcript.AddTool(preview);
                 if (IsActiveViewLocked(transcript)) {
-                    _view.AppendToolLine(call.Preview);
+                    _view.AppendToolLine(preview);
                 }
             }
         }
@@ -432,7 +433,9 @@ internal sealed class SessionManager {
         if (turnTask is not null) {
             try {
                 await turnTask;
-            } catch { }
+            } catch {
+                // ignored
+            }
         }
 
         lock (_gate) {

@@ -16,7 +16,7 @@ internal static class FileTools {
     private const int MaxWriteBytes = 4 * 1024 * 1024;
 
     private static readonly Lock MutationGate = new();
-    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+    private static Encoding StrictUtf8 { get; } = new UTF8Encoding(false, true);
 
     private const string PatchDescription = """
                                             Apply a patch. The patch language:
@@ -167,7 +167,7 @@ internal static class FileTools {
             var existed = File.Exists(path);
             var bom = existed && HasUtf8Bom(path);
             WriteTextAtomic(path, content, bom);
-            return $"{(existed ? "Updated" : "Created")} {DisplayPath(path, workspace)}";
+            return $"{(existed ? "Updated" : "Created")} {Paths.Display(path, workspace)}";
         }
     }
 
@@ -227,7 +227,7 @@ internal static class FileTools {
             }
 
             return changes.Count == 1
-                ? $"Applied patch to {DisplayPath(changes[0].Path, workspace)}"
+                ? $"Applied patch to {Paths.Display(changes[0].Path, workspace)}"
                 : $"Applied patch to {changes.Count} files";
         }
     }
@@ -440,11 +440,6 @@ internal static class FileTools {
         return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
     }
 
-    private static string DisplayPath(string path, string workspace) {
-        var relative = Path.GetRelativePath(Path.GetFullPath(workspace), path);
-        return relative == "." ? Path.GetFileName(path) : relative;
-    }
-
     private static bool IsBinaryText(ReadOnlySpan<char> text) => text.Contains('\0');
 
     private static TextFile ReadText(string path) {
@@ -492,8 +487,11 @@ internal static class FileTools {
         .Replace('\r', '\n');
 
     private abstract record PatchOperation(string Path);
+
     private sealed record AddFileOp(string Path, string Content) : PatchOperation(Path);
+
     private sealed record DeleteFileOp(string Path) : PatchOperation(Path);
+
     private sealed record UpdateFileOp(string Path, IReadOnlyList<PatchHunk> Hunks) : PatchOperation(Path);
 
     private sealed record PatchHunk(
@@ -503,7 +501,9 @@ internal static class FileTools {
         bool EndOfFile);
 
     private abstract record PendingChange(string Path);
+
     private sealed record DeleteChange(string Path) : PendingChange(Path);
+
     private sealed record WriteChange(string Path, string Content, bool Bom) : PendingChange(Path);
 
     private sealed record TextFile(string Text, bool Bom, string Newline);

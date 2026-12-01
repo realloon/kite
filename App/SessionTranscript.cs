@@ -44,7 +44,8 @@ internal sealed class SessionTranscript(Session session) {
                 case FunctionCallOutputMessage:
                     continue;
                 case FunctionCallMessage call:
-                    AddEntry(TranscriptEntryKind.Tool, ToolCall.FormatPreview(call.Name, call.Arguments));
+                    AddEntry(TranscriptEntryKind.Tool,
+                        ToolCall.FormatPreview(call.Name, call.Arguments, Session.Workspace));
                     break;
                 case SummaryMessage summary:
                     AddEntry(TranscriptEntryKind.Info, CompactionService.DividerText);

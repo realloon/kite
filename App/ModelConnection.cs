@@ -18,11 +18,8 @@ internal sealed class ModelConnection(
         var current = state.Current;
         var provider = catalog.Providers.Count == 1
             ? catalog.Providers[0]
-            : await SelectAsync(
-                catalog.Providers,
-                p => p.Id,
-                p => p.Id.Equals(current?.Provider, StringComparison.OrdinalIgnoreCase),
-                ct);
+            : await SelectAsync(catalog.Providers, p => p.Id,
+                p => p.Id.Equals(current?.Provider, StringComparison.OrdinalIgnoreCase), ct);
         if (provider is null) return;
 
         var currentKey = auth.Get(provider.Id);
@@ -69,11 +66,7 @@ internal sealed class ModelConnection(
             return;
         }
 
-        var selectedModel = await SelectAsync(
-            provider.Models,
-            m => m.Id,
-            _ => false,
-            ct);
+        var selectedModel = await SelectAsync(provider.Models, m => m.Id, _ => false, ct);
         if (selectedModel is null) {
             view.WriteInfo("Connection cancelled.");
             return;
@@ -101,12 +94,11 @@ internal sealed class ModelConnection(
         }
 
         var current = state.Current;
-        var selection = await SelectAsync(
-            models,
+        var selection = await SelectAsync(models,
             item => $"{item.Provider.Id}/{item.Model.Id}",
-            item => item.Provider.Id.Equals(current?.Provider, StringComparison.OrdinalIgnoreCase) &&
-                    item.Model.Id.Equals(current?.Model, StringComparison.OrdinalIgnoreCase),
-            ct);
+            item => current is not null &&
+                    item.Provider.Id.Equals(current.Provider, StringComparison.OrdinalIgnoreCase) &&
+                    item.Model.Id.Equals(current.Model, StringComparison.OrdinalIgnoreCase), ct);
         if (selection == default) return;
 
         string? variant = null;
@@ -153,19 +145,11 @@ internal sealed class ModelConnection(
         TryActivate(key, model, value, saveState: true, "Change failed", out _);
     }
 
-    private Task<string?> SelectVariantAsync(ModelPreset model, CancellationToken ct) =>
-        model.Variants.Count == 0
-            ? Task.FromResult<string?>(null)
-            : SelectAsync(
-                model.Variants,
-                v => v,
-                v => v.Equals(state.Current?.Variant, StringComparison.Ordinal),
-                ct);
+    private Task<string?> SelectVariantAsync(ModelPreset model, CancellationToken ct) => model.Variants.Count == 0
+        ? Task.FromResult<string?>(null)
+        : SelectAsync(model.Variants, v => v, v => v.Equals(state.Current?.Variant, StringComparison.Ordinal), ct);
 
-    private async Task<T?> SelectAsync<T>(
-        IReadOnlyList<T> items,
-        Func<T, string> label,
-        Func<T, bool> isSelected,
+    private async Task<T?> SelectAsync<T>(IReadOnlyList<T> items, Func<T, string> label, Func<T, bool> isSelected,
         CancellationToken ct) {
         var choices = items
             .Select(item => $"{(isSelected(item) ? "* " : "  ")}{label(item)}")
@@ -182,12 +166,7 @@ internal sealed class ModelConnection(
         return items[result.Index];
     }
 
-    private bool TryActivate(
-        string apiKey,
-        ModelPreset model,
-        string? variant,
-        bool saveState,
-        string errorPrefix,
+    private bool TryActivate(string apiKey, ModelPreset model, string? variant, bool saveState, string errorPrefix,
         out AgentClient activated) {
         AgentClient? newAgent = null;
         var previous = state.Current;

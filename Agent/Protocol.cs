@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kite.Config;
 
 namespace Kite.Agent;
 
@@ -47,10 +48,10 @@ internal sealed record AgentReply(int PromptTokens, int CompletionTokens, int Ca
 internal sealed record ToolCall(string Id, string Name, string Arguments) {
     private static readonly string[] PatchMarkers = ["*** Update File:", "*** Add File:", "*** Delete File:"];
 
-    public string Preview => FormatPreview(Name, Arguments);
+    public string FormatPreview(string workspace) => FormatPreview(Name, Arguments, workspace);
 
-    public static string FormatPreview(string name, string arguments) {
-        var preview = ExtractDetail(name, arguments)
+    public static string FormatPreview(string name, string arguments, string workspace) {
+        var preview = ExtractDetail(name, arguments, workspace)
             .Replace('\r', ' ')
             .Replace('\n', ' ')
             .Replace('\t', ' ')
@@ -61,7 +62,7 @@ internal sealed record ToolCall(string Id, string Name, string Arguments) {
             : $"• {name} {preview}";
     }
 
-    private static string ExtractDetail(string name, string arguments) {
+    private static string ExtractDetail(string name, string arguments, string workspace) {
         try {
             using var document = JsonDocument.Parse(arguments);
             var root = document.RootElement;
@@ -74,13 +75,13 @@ internal sealed record ToolCall(string Id, string Name, string Arguments) {
                     root.TryGetProperty("patchText", out var patchText) &&
                     patchText.ValueKind == JsonValueKind.String &&
                     patchText.GetString() is { } rawPatch &&
-                    ExtractPatchPaths(rawPatch) is { Length: > 0 } paths:
+                    ExtractPatchPaths(rawPatch, workspace) is { Length: > 0 } paths:
                     return paths;
                 case "read" or "write" when
                     root.TryGetProperty("path", out var path) &&
                     path.ValueKind == JsonValueKind.String &&
                     path.GetString() is { } pathValue:
-                    return pathValue;
+                    return Paths.Display(pathValue, workspace);
             }
 
             string? singleValue = null;
@@ -100,7 +101,7 @@ internal sealed record ToolCall(string Id, string Name, string Arguments) {
         }
     }
 
-    private static string ExtractPatchPaths(string patchText) {
+    private static string ExtractPatchPaths(string patchText, string workspace) {
         var paths = new List<string>();
         foreach (var rawLine in patchText.Split('\n')) {
             var line = rawLine.AsSpan().TrimEnd('\r');
@@ -109,7 +110,7 @@ internal sealed record ToolCall(string Id, string Name, string Arguments) {
 
                 var path = line[marker.Length..].Trim();
                 if (!path.IsEmpty) {
-                    paths.Add(path.ToString());
+                    paths.Add(Paths.Display(path.ToString(), workspace));
                 }
 
                 break;

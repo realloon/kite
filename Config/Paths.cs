@@ -30,4 +30,23 @@ internal static class Paths {
 
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
+
+    public static string Display(string path, string workspace) {
+        if (string.IsNullOrWhiteSpace(path)) {
+            return path;
+        }
+
+        try {
+            var root = Path.GetFullPath(workspace);
+            var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
+            var relative = Path.GetRelativePath(root, full);
+            var outside = relative == ".." ||
+                          relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
+                          relative.StartsWith($"..{Path.AltDirectorySeparatorChar}", StringComparison.Ordinal) ||
+                          Path.IsPathRooted(relative);
+            return outside ? path : relative;
+        } catch (Exception) {
+            return path;
+        }
+    }
 }
