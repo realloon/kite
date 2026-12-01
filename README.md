@@ -1,6 +1,6 @@
 # kite
 
-Lightweight, high-performance agent.
+Lightweight, high-performance, zero-dependency native agent.
 
 ## Install
 
