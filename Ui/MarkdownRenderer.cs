@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Kite.Ui;
@@ -7,9 +8,16 @@ internal static class MarkdownRenderer {
     private const string BoldClose = "\e[22m";
     private const string DimBullet = "\e[2m• \e[22m";
 
-    public static string Render(string text) {
+    private static readonly SearchValues<char> InlineMarkers = SearchValues.Create("*_");
+    private static readonly SearchValues<char> BlockMarkers = SearchValues.Create("*_-");
+
+    public static string Render(string text, bool allowListMarker = true) {
+        if (!text.AsSpan().ContainsAny(allowListMarker ? BlockMarkers : InlineMarkers)) {
+            return text;
+        }
+
         var result = new StringBuilder(text.Length);
-        var lineStart = true;
+        var lineStart = allowListMarker;
         var bold = false;
 
         for (var index = 0; index < text.Length;) {
@@ -32,7 +40,7 @@ internal static class MarkdownRenderer {
             var value = text[index];
             index += 1;
             result.Append(value);
-            lineStart = value == '\n';
+            lineStart = allowListMarker && value == '\n';
         }
 
         if (bold) {
