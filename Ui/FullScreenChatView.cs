@@ -1015,7 +1015,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
             _previousTreatControlCAsInput = Console.TreatControlCAsInput;
             Console.TreatControlCAsInput = true;
-            Console.Out.Write("\e[?1049h\e[?1002h\e[?1006h\e[2J\e[H\e[?25h");
+            Console.Out.Write("\e[?1049h\e[?1002h\e[?1006h\e[?2004h\e[2J\e[H\e[?25h");
             Console.Out.Flush();
             _entered = true;
         }
@@ -1024,7 +1024,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
             if (!_entered) return;
 
             try {
-                Console.Out.Write("\e[0m\e[?1002l\e[?1006l\e[?25h\e[r\e[?1049l");
+                Console.Out.Write("\e[0m\e[?2004l\e[?1002l\e[?1006l\e[?25h\e[r\e[?1049l");
                 Console.Out.Flush();
             } finally {
                 Console.TreatControlCAsInput = _previousTreatControlCAsInput;

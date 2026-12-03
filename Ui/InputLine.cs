@@ -32,9 +32,13 @@ internal sealed class InputLine {
 
         onChanged();
         var inputParser = new TerminalInputParser();
+        var pasteBuffer = new StringBuilder();
+        var lastPasteWasCr = false;
 
         while (!ct.IsCancellationRequested) {
             if (!Console.KeyAvailable) {
+                FlushPasteBuffer();
+
                 if (inputParser.Flush()) {
                     HandleEscape();
                     onChanged();
@@ -50,6 +54,11 @@ internal sealed class InputLine {
                 out var mouseEvent,
                 out var replayEscape,
                 out var decodedKey);
+            if (!inputParser.IsPasting) {
+                lastPasteWasCr = false;
+                FlushPasteBuffer();
+            }
+
             if (decodedKey is { } decoded) {
                 key = decoded;
                 consumed = false;
@@ -63,7 +72,14 @@ internal sealed class InputLine {
                 onMouseEvent?.Invoke(mouseEvent);
             }
 
-            if (consumed || onSpecialKey?.Invoke(key) == true) {
+            if (consumed) continue;
+
+            if (inputParser.IsPasting) {
+                AppendPastedChar(key.KeyChar, pasteBuffer, ref lastPasteWasCr);
+                continue;
+            }
+
+            if (onSpecialKey?.Invoke(key) == true) {
                 onChanged();
                 continue;
             }
@@ -169,6 +185,28 @@ internal sealed class InputLine {
             lock (_gate) {
                 ClearTextLocked();
             }
+        }
+
+        void FlushPasteBuffer() {
+            if (pasteBuffer.Length == 0) return;
+
+            lock (_gate) {
+                InsertLocked(pasteBuffer.ToString());
+            }
+
+            pasteBuffer.Clear();
+            onChanged();
+        }
+    }
+
+    internal static void AppendPastedChar(char ch, StringBuilder buffer, ref bool lastWasCr) {
+        var wasCr = lastWasCr;
+        lastWasCr = ch == '\r';
+
+        if (ch == '\r' || (ch == '\n' && !wasCr)) {
+            buffer.Append('\n');
+        } else if (ch == '\t' || !char.IsControl(ch)) {
+            buffer.Append(ch);
         }
     }
 
@@ -452,7 +490,9 @@ internal sealed class TerminalInputParser {
     private int _button;
     private int _column;
     private int _value;
-    private int _param1;
+    private int _param1 = -1;
+
+    public bool IsPasting { get; private set; }
 
     public bool Consume(
         ConsoleKeyInfo key,
@@ -463,72 +503,72 @@ internal sealed class TerminalInputParser {
         replayEscape = false;
         decodedKey = null;
 
+        if (key.Key == ConsoleKey.Escape) {
+            Reset();
+            _state = State.Escape;
+            _escapeTimestamp = Stopwatch.GetTimestamp();
+            return true;
+        }
+
+        if (_state == State.None) {
+            return false;
+        }
+
         switch (_state) {
-            case State.None:
-                if (key.Key != ConsoleKey.Escape) {
-                    return false;
-                }
-
-                _state = State.Escape;
-                _escapeTimestamp = Stopwatch.GetTimestamp();
-                return true;
-
             case State.Escape:
-                if (key.Key == ConsoleKey.Escape) {
-                    _escapeTimestamp = Stopwatch.GetTimestamp();
-                    return true;
-                }
-
                 if (key.KeyChar == '[') {
                     _state = State.Csi;
-                    _value = 0;
-                    _param1 = 0;
                     return true;
                 }
 
-                if (key.Key == ConsoleKey.Enter) {
-                    return DecodeAlt(ConsoleKey.Enter, '\r', out decodedKey);
-                }
+                if (!IsPasting) {
+                    if (key.Key == ConsoleKey.Enter) {
+                        return DecodeAlt(ConsoleKey.Enter, '\r', out decodedKey);
+                    }
 
-                if (key.KeyChar is 'b' or 'B' || key.Key == ConsoleKey.B) {
-                    return DecodeAlt(ConsoleKey.LeftArrow, '\0', out decodedKey);
-                }
+                    if (key.KeyChar is 'b' or 'B' || key.Key == ConsoleKey.B) {
+                        return DecodeAlt(ConsoleKey.LeftArrow, '\0', out decodedKey);
+                    }
 
-                if (key.KeyChar is 'f' or 'F' || key.Key == ConsoleKey.F) {
-                    return DecodeAlt(ConsoleKey.RightArrow, '\0', out decodedKey);
-                }
+                    if (key.KeyChar is 'f' or 'F' || key.Key == ConsoleKey.F) {
+                        return DecodeAlt(ConsoleKey.RightArrow, '\0', out decodedKey);
+                    }
 
-                if (key.KeyChar is 'd' or 'D' || key.Key == ConsoleKey.D) {
-                    return DecodeAlt(ConsoleKey.Delete, '\0', out decodedKey);
-                }
+                    if (key.KeyChar is 'd' or 'D' || key.Key == ConsoleKey.D) {
+                        return DecodeAlt(ConsoleKey.Delete, '\0', out decodedKey);
+                    }
 
-                if (key.KeyChar is '\x7f' or '\b' || key.Key == ConsoleKey.Backspace) {
-                    return DecodeAlt(ConsoleKey.Backspace, '\b', out decodedKey);
+                    if (key.KeyChar is '\x7f' or '\b' || key.Key == ConsoleKey.Backspace) {
+                        return DecodeAlt(ConsoleKey.Backspace, '\b', out decodedKey);
+                    }
+
+                    replayEscape = true;
                 }
 
                 Reset();
-                replayEscape = true;
                 return false;
 
             case State.Csi:
-                switch (key.KeyChar) {
-                    case '<':
-                        _state = State.Button;
-                        _value = 0;
-                        return true;
-                    case 'b' or 'B' or 'D' or 'd':
-                        return DecodeAlt(ConsoleKey.LeftArrow, '\0', out decodedKey);
-                    case 'f' or 'F' or 'C' or 'c':
-                        return DecodeAlt(ConsoleKey.RightArrow, '\0', out decodedKey);
-                }
-
                 if (AppendDigit(key.KeyChar)) {
                     _state = State.CsiParam;
                     return true;
                 }
 
+                if (!IsPasting) {
+                    switch (key.KeyChar) {
+                        case '<':
+                            _state = State.Button;
+                            return true;
+                        case 'b' or 'B' or 'D' or 'd':
+                            return DecodeAlt(ConsoleKey.LeftArrow, '\0', out decodedKey);
+                        case 'f' or 'F' or 'C' or 'c':
+                            return DecodeAlt(ConsoleKey.RightArrow, '\0', out decodedKey);
+                    }
+
+                    replayEscape = true;
+                }
+
                 Reset();
-                replayEscape = true;
                 return false;
 
             case State.CsiParam:
@@ -541,11 +581,15 @@ internal sealed class TerminalInputParser {
                         _param1 = _value;
                         _value = 0;
                         return true;
-                    case 'D' or 'd':
+                    case '~' when _param1 < 0 && _value is 200 or 201:
+                        IsPasting = _value == 200;
+                        Reset();
+                        return true;
+                    case 'D' or 'd' when !IsPasting:
                         return DecodeAlt(ConsoleKey.LeftArrow, '\0', out decodedKey);
-                    case 'C' or 'c':
+                    case 'C' or 'c' when !IsPasting:
                         return DecodeAlt(ConsoleKey.RightArrow, '\0', out decodedKey);
-                    case '~' when _param1 == 3 || _value == 3:
+                    case '~' when !IsPasting && (_param1 == 3 || _value == 3):
                         return DecodeAlt(ConsoleKey.Delete, '\0', out decodedKey);
                     default:
                         Reset();
@@ -576,7 +620,8 @@ internal sealed class TerminalInputParser {
     }
 
     public bool Flush() {
-        if (_state == State.None || Stopwatch.GetElapsedTime(_escapeTimestamp).TotalMilliseconds < EscapeTimeoutMs) {
+        if (IsPasting || _state == State.None ||
+            Stopwatch.GetElapsedTime(_escapeTimestamp).TotalMilliseconds < EscapeTimeoutMs) {
             return false;
         }
 
@@ -631,6 +676,6 @@ internal sealed class TerminalInputParser {
         _button = 0;
         _column = 0;
         _value = 0;
-        _param1 = 0;
+        _param1 = -1;
     }
 }
