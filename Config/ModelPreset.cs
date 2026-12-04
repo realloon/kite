@@ -17,8 +17,8 @@ internal sealed class ProviderPreset {
 }
 
 internal sealed class ModelLimit {
-    public int Context { get; init; } = 32_768;
-    public int Output { get; init; } = 4_096;
+    public int Context { get; set; } = 32_768;
+    public int Output { get; set; } = 4_096;
 }
 
 internal sealed record ModelPrice(double Input, double Output, double CacheRead);
@@ -67,16 +67,16 @@ internal sealed class ModelCostConverter : JsonConverter<ModelCost> {
 
 internal sealed class ModelPreset {
     public required string Id { get; init; }
-    public ModelApi Api { get; init; } = ModelApi.Responses;
+    public ModelApi Api { get; set; } = ModelApi.Responses;
 
     [JsonIgnore]
     public string ProviderId { get; private set; } = string.Empty;
 
     public string BaseUrl { get; set; } = string.Empty;
-    public ModelLimit Limit { get; init; } = new();
+    public ModelLimit Limit { get; set; } = new();
     public string Instructions { get; set; } = "$default";
-    public List<string> Variants { get; init; } = [];
-    public List<JsonElement> Tools { get; init; } = [];
+    public List<string> Variants { get; set; } = [];
+    public List<JsonElement> Tools { get; set; } = [];
     public required ModelCost Cost { get; init; }
 
     internal void Bind(ProviderPreset provider) {
