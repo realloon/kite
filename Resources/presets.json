@@ -24,7 +24,10 @@
               "cache_read": 0.02
             }
           },
-          "tools": [{ "type": "web_search" }]
+          "tools": [
+            { "type": "deepseek_web_search" },
+            { "type": "deepseek_read_url" }
+          ]
         }
       ]
     },
@@ -84,7 +87,8 @@
             "input": 1.5,
             "output": 7.5,
             "cache_read": 0.075
-          }
+          },
+          "tools": [{ "googleSearch": {} }]
         },
         {
           "id": "gemini-4-neon",
@@ -98,7 +102,8 @@
             "input": 3,
             "output": 15,
             "cache_read": 0.15
-          }
+          },
+          "tools": [{ "googleSearch": {} }]
         },
         {
           "id": "gemini-4-carbon",
@@ -112,7 +117,8 @@
             "input": 4,
             "output": 20,
             "cache_read": 0.2
-          }
+          },
+          "tools": [{ "googleSearch": {} }]
         }
       ]
     }

@@ -9,6 +9,7 @@ internal sealed class GeminiAgent : AgentClient {
 
     private readonly ContentDto _systemInstruction;
     private readonly List<JsonElement> _tools;
+    private readonly ToolConfigDto? _toolConfig;
     private readonly GenerationConfigDto _generationConfig;
 
     public GeminiAgent(
@@ -39,6 +40,9 @@ internal sealed class GeminiAgent : AgentClient {
                 },
                 AgentJsonContext.Default.GeminiToolDto)
         ];
+        _toolConfig = model.Tools.Count > 0
+            ? new ToolConfigDto { IncludeServerSideToolInvocations = true }
+            : null;
         _generationConfig = new GenerationConfigDto {
             MaxOutputTokens = model.Limit.Output,
             ThinkingConfig = ReasoningEffort is null
@@ -90,6 +94,7 @@ internal sealed class GeminiAgent : AgentClient {
             SystemInstruction = _systemInstruction,
             Contents = contents,
             Tools = _tools,
+            ToolConfig = _toolConfig,
             GenerationConfig = _generationConfig
         };
 
@@ -259,7 +264,12 @@ internal sealed class GeminiAgent : AgentClient {
         public required ContentDto SystemInstruction { get; init; }
         public required List<ContentDto> Contents { get; init; }
         public required List<JsonElement> Tools { get; init; }
+        public ToolConfigDto? ToolConfig { get; init; }
         public required GenerationConfigDto GenerationConfig { get; init; }
+    }
+
+    internal sealed class ToolConfigDto {
+        public bool IncludeServerSideToolInvocations { get; init; }
     }
 
     internal sealed class ContentDto {
