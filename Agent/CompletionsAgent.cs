@@ -11,7 +11,13 @@ internal sealed class CompletionsAgent(
     string? variant,
     string instructions,
     IReadOnlyList<ToolDefinition> localTools)
-    : AgentClient(apiKey, model, "/chat/completions", variant, instructions, localTools) {
+    : AgentClient(apiKey, model, "/chat/completions", variant, instructions) {
+    // Advertised on every request (including compaction) to preserve prefix cache.
+    private readonly List<JsonElement> _tools = [
+        .. model.Tools,
+        .. localTools.Select(WrapFunctionTool)
+    ];
+
     public override Task<AgentReply> StreamReplyAsync(
         IReadOnlyList<ConversationMessage> conversation,
         string sessionId,
@@ -40,13 +46,11 @@ internal sealed class CompletionsAgent(
             ]
         });
 
-        for (var i = 0; i < round.Calls.Count; i++) {
-            messages.Add(new ChatMessage {
-                Role = "tool",
-                ToolCallId = round.Calls[i].Id,
-                Content = outputs[i]
-            });
-        }
+        messages.AddRange(round.Calls.Select((call, index) => new ChatMessage {
+            Role = "tool",
+            ToolCallId = call.Id,
+            Content = outputs[index]
+        }));
     }
 
     private async Task<RoundResult> StreamRoundAsync(
@@ -60,7 +64,7 @@ internal sealed class CompletionsAgent(
             Stream = true,
             MaxTokens = Model.Limit.Output,
             ReasoningEffort = ReasoningEffort,
-            Tools = BuildTools()
+            Tools = _tools
         };
         var json = JsonSerializer.SerializeToUtf8Bytes(request, AgentJsonContext.Default.CompletionsRequest);
         using var httpRequest = CreateRequest(json, sessionId);
@@ -134,12 +138,6 @@ internal sealed class CompletionsAgent(
         }
     }
 
-    // Advertised on every request (including compaction) to preserve prefix cache.
-    private List<JsonElement> BuildTools() => [
-        .. Model.Tools,
-        .. LocalTools.Select(WrapFunctionTool)
-    ];
-
     private static JsonElement WrapFunctionTool(ToolDefinition def) => JsonSerializer.SerializeToElement(
         new CompletionsToolDto {
             Function = new FunctionSchemaDto {
@@ -172,7 +170,8 @@ internal sealed class CompletionsAgent(
                 }
                 case FunctionCallOutputMessage output:
                     pendingToolCalls = null;
-                    messages.Add(new ChatMessage { Role = "tool", ToolCallId = output.CallId, Content = output.Output });
+                    messages.Add(new ChatMessage
+                        { Role = "tool", ToolCallId = output.CallId, Content = output.Output });
                     break;
                 case UserMessage user:
                     pendingToolCalls = null;

@@ -9,5 +9,7 @@ namespace Kite.Agent;
 [JsonSerializable(typeof(ResponsesAgent.ResponsesRequest))]
 [JsonSerializable(typeof(CompletionsAgent.CompletionsRequest))]
 [JsonSerializable(typeof(CompletionsAgent.CompletionsToolDto))]
+[JsonSerializable(typeof(GeminiAgent.GenerateContentRequest))]
+[JsonSerializable(typeof(GeminiAgent.GeminiToolDto))]
 [JsonSerializable(typeof(ToolDefinition))]
 internal sealed partial class AgentJsonContext : JsonSerializerContext;

@@ -13,7 +13,8 @@ namespace Kite.Agent;
 internal abstract record ConversationMessage {
     public static UserMessage User(string text) => new(text);
     public static AssistantMessage Assistant(string text) => new(text);
-    public static FunctionCallMessage FunctionCall(ToolCall call) => new(call.Id, call.Name, call.Arguments);
+    public static FunctionCallMessage FunctionCall(ToolCall call) =>
+        new(call.Id, call.Name, call.Arguments, call.ThoughtSignature);
     public static FunctionCallOutputMessage FunctionCallOutput(string callId, string output) => new(callId, output);
     public static SummaryMessage Summary(string summary) => new(summary);
 }
@@ -22,7 +23,11 @@ internal sealed record UserMessage(string Content) : ConversationMessage;
 
 internal sealed record AssistantMessage(string Content) : ConversationMessage;
 
-internal sealed record FunctionCallMessage(string CallId, string Name, string Arguments) : ConversationMessage;
+internal sealed record FunctionCallMessage(
+    string CallId,
+    string Name,
+    string Arguments,
+    string? ThoughtSignature = null) : ConversationMessage;
 
 internal sealed record FunctionCallOutputMessage(string CallId, string Output) : ConversationMessage;
 
@@ -45,7 +50,11 @@ internal sealed record AgentReply(int PromptTokens, int CompletionTokens, int Ca
     public static readonly AgentReply Empty = new(0, 0);
 }
 
-internal sealed record ToolCall(string Id, string Name, string Arguments) {
+internal sealed record ToolCall(
+    string Id,
+    string Name,
+    string Arguments,
+    string? ThoughtSignature = null) {
     private static readonly string[] PatchMarkers = ["*** Update File:", "*** Add File:", "*** Delete File:"];
 
     public string FormatPreview(string workspace) => FormatPreview(Name, Arguments, workspace);

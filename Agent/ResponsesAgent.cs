@@ -11,7 +11,13 @@ internal sealed class ResponsesAgent(
     string? variant,
     string instructions,
     IReadOnlyList<ToolDefinition> localTools)
-    : AgentClient(apiKey, model, "/responses", variant, instructions, localTools) {
+    : AgentClient(apiKey, model, "/responses", variant, instructions) {
+    // Advertised on every request (including compaction) to preserve prefix cache.
+    private readonly List<JsonElement> _tools = [
+        .. model.Tools,
+        .. localTools.Select(tool => JsonSerializer.SerializeToElement(tool, AgentJsonContext.Default.ToolDefinition))
+    ];
+
     public override Task<AgentReply> StreamReplyAsync(
         IReadOnlyList<ConversationMessage> conversation,
         string sessionId,
@@ -56,7 +62,7 @@ internal sealed class ResponsesAgent(
             Stream = true,
             Reasoning = ReasoningEffort is null ? null : new ReasoningRequest { Effort = ReasoningEffort },
             MaxOutputTokens = Model.Limit.Output,
-            Tools = BuildTools()
+            Tools = _tools
         };
 
         var json = JsonSerializer.SerializeToUtf8Bytes(request, AgentJsonContext.Default.ResponsesRequest);
@@ -119,12 +125,6 @@ internal sealed class ResponsesAgent(
         return new RoundResult(text.ToString(), calls, promptTokens, completionTokens, cachedTokens, interrupted);
     }
 
-    // Advertised on every request (including compaction) to preserve prefix cache.
-    private List<JsonElement> BuildTools() => [
-        .. Model.Tools,
-        .. LocalTools.Select(tool => JsonSerializer.SerializeToElement(tool, AgentJsonContext.Default.ToolDefinition))
-    ];
-
     private static InputItem ToInputItem(ConversationMessage message) => message switch {
         UserMessage user => new InputItem { Role = "user", Content = user.Content },
         SummaryMessage summary => new InputItem { Role = "user", Content = summary.ToPromptText() },
@@ -159,15 +159,9 @@ internal sealed class ResponsesAgent(
         ];
     }
 
-    private static string? TryReadFailureMessage(JsonElement root) {
-        if (root.TryGetProperty("response", out var response) &&
-            response.TryGetProperty("error", out var error) &&
-            error.TryGetProperty("message", out var message)) {
-            return message.GetString();
-        }
-
-        return null;
-    }
+    private static string? TryReadFailureMessage(JsonElement root) => root.TryGetProperty("response", out var response)
+        ? ReadErrorMessage(response)
+        : null;
 
     internal sealed class ResponsesRequest {
         public required string Model { get; init; }

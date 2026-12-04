@@ -67,6 +67,54 @@
           }
         }
       ]
+    },
+    {
+      "id": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "models": [
+        {
+          "id": "gemini-4-hydrogen",
+          "api": "gemini",
+          "variants": ["low", "medium", "high", "xhigh"],
+          "limit": {
+            "context": 1000000,
+            "output": 65536
+          },
+          "cost": {
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.075
+          }
+        },
+        {
+          "id": "gemini-4-neon",
+          "api": "gemini",
+          "variants": ["low", "medium", "high", "xhigh"],
+          "limit": {
+            "context": 1000000,
+            "output": 65536
+          },
+          "cost": {
+            "input": 3,
+            "output": 15,
+            "cache_read": 0.15
+          }
+        },
+        {
+          "id": "gemini-4-carbon",
+          "api": "gemini",
+          "variants": ["low", "medium", "high"],
+          "limit": {
+            "context": 1000000,
+            "output": 65536
+          },
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cache_read": 0.2
+          }
+        }
+      ]
     }
   ]
 }

@@ -11,15 +11,13 @@ internal abstract class AgentClient(
     ModelPreset model,
     string route,
     string? variant,
-    string instructions,
-    IReadOnlyList<ToolDefinition> localTools) : IDisposable {
+    string instructions) : IDisposable {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly Uri _endpoint = ResolveEndpoint(model.BaseUrl, route);
 
     public ModelPreset Model { get; } = model;
     protected string? ReasoningEffort { get; } = ResolveVariant(model, variant);
     protected string Instructions { get; } = instructions;
-    protected IReadOnlyList<ToolDefinition> LocalTools { get; } = localTools;
 
     public string DisplayName => ReasoningEffort is null ? Model.Id : $"{Model.Id} · {ReasoningEffort}";
 
@@ -66,7 +64,7 @@ internal abstract class AgentClient(
         var content = new ReadOnlyMemoryContent(body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, _endpoint) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        Authenticate(request, apiKey);
         request.Headers.Accept.ParseAdd("text/event-stream");
         request.Headers.UserAgent.ParseAdd($"kite/{KiteVersion.Value}");
 
@@ -76,6 +74,9 @@ internal abstract class AgentClient(
 
         return request;
     }
+
+    protected virtual void Authenticate(HttpRequestMessage request, string key) =>
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
 
     protected async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
         var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -137,7 +138,21 @@ internal abstract class AgentClient(
         value.TryGetProperty(name, out var element) && element.TryGetInt32(out var result) ? result : 0;
 
     protected static string? ReadString(JsonElement value, string name) =>
-        value.TryGetProperty(name, out var property) ? property.GetString() : null;
+        value.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String
+            ? property.GetString()
+            : null;
+
+    protected static string? ReadErrorMessage(JsonElement root) {
+        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0) {
+            root = root[0];
+        }
+
+        return root.ValueKind == JsonValueKind.Object &&
+               root.TryGetProperty("error", out var error) &&
+               error.ValueKind == JsonValueKind.Object
+            ? ReadString(error, "message")
+            : null;
+    }
 
     protected sealed record RoundResult(
         string Text,
@@ -174,10 +189,7 @@ internal abstract class AgentClient(
 
         try {
             using var document = JsonDocument.Parse(body);
-            return document.RootElement.TryGetProperty("error", out var error) &&
-                   error.TryGetProperty("message", out var message)
-                ? message.GetString()
-                : null;
+            return ReadErrorMessage(document.RootElement);
         } catch (JsonException) {
             return null;
         }

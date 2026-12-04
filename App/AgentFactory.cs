@@ -33,6 +33,7 @@ internal static class AgentFactory {
         return model.Api switch {
             ModelApi.Responses => new ResponsesAgent(apiKey, model, variant, instructions, LocalTools),
             ModelApi.Completions => new CompletionsAgent(apiKey, model, variant, instructions, LocalTools),
+            ModelApi.Gemini => new GeminiAgent(apiKey, model, variant, instructions, LocalTools),
             _ => throw new InvalidOperationException($"Unsupported API '{model.Api}' for model '{model.Id}'")
         };
     }

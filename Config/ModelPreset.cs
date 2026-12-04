@@ -6,7 +6,8 @@ namespace Kite.Config;
 [JsonConverter(typeof(JsonStringEnumConverter<ModelApi>))]
 internal enum ModelApi {
     Responses,
-    Completions
+    Completions,
+    Gemini
 }
 
 internal sealed class ProviderPreset {
