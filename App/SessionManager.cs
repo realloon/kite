@@ -258,7 +258,7 @@ internal sealed class SessionManager {
             var messages = new List<ConversationMessage>(calls.Count * 2);
             messages.AddRange(calls.Select(ConversationMessage.FunctionCall));
             messages.AddRange(calls.Select((call, index) =>
-                ConversationMessage.FunctionCallOutput(call.Id, outputs[index])));
+                ConversationMessage.FunctionCallOutput(call, outputs[index])));
             _store.Append(transcript.Session, messages);
         }
 

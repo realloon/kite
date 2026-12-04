@@ -190,7 +190,6 @@ internal sealed class GeminiAgent : AgentClient {
 
     private static List<ContentDto> BuildContents(IReadOnlyList<ConversationMessage> conversation) {
         var contents = new List<ContentDto>();
-        var pendingCalls = new Queue<string>();
 
         foreach (var message in conversation) {
             switch (message) {
@@ -204,17 +203,12 @@ internal sealed class GeminiAgent : AgentClient {
                     AppendPart(contents, "model", new PartDto { Text = assistant.Content });
                     break;
                 case FunctionCallMessage call:
-                    pendingCalls.Enqueue(call.Name);
                     AppendPart(contents, "model",
                         ToFunctionCallPart(call.CallId, call.Name, call.Arguments, call.ThoughtSignature));
                     break;
-                case FunctionCallOutputMessage output: {
-                    var name = pendingCalls.TryDequeue(out var resolved)
-                        ? resolved
-                        : throw new InvalidOperationException($"Missing function call for tool output '{output.CallId}'");
-                    AppendPart(contents, "user", ToFunctionResponsePart(output.CallId, name, output.Output));
+                case FunctionCallOutputMessage output:
+                    AppendPart(contents, "user", ToFunctionResponsePart(output.CallId, output.Name, output.Output));
                     break;
-                }
                 default:
                     throw new InvalidOperationException($"Unknown conversation message: {message.GetType().Name}");
             }

@@ -15,7 +15,8 @@ internal abstract record ConversationMessage {
     public static AssistantMessage Assistant(string text) => new(text);
     public static FunctionCallMessage FunctionCall(ToolCall call) =>
         new(call.Id, call.Name, call.Arguments, call.ThoughtSignature);
-    public static FunctionCallOutputMessage FunctionCallOutput(string callId, string output) => new(callId, output);
+    public static FunctionCallOutputMessage FunctionCallOutput(ToolCall call, string output) =>
+        new(call.Id, call.Name, output);
     public static SummaryMessage Summary(string summary) => new(summary);
 }
 
@@ -29,7 +30,7 @@ internal sealed record FunctionCallMessage(
     string Arguments,
     string? ThoughtSignature = null) : ConversationMessage;
 
-internal sealed record FunctionCallOutputMessage(string CallId, string Output) : ConversationMessage;
+internal sealed record FunctionCallOutputMessage(string CallId, string Name, string Output) : ConversationMessage;
 
 internal sealed record SummaryMessage(string Content) : ConversationMessage {
     public string ToPromptText() =>
