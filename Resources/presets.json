@@ -23,11 +23,7 @@
               "output": 4,
               "cache_read": 0.02
             }
-          },
-          "tools": [
-            { "type": "deepseek_web_search" },
-            { "type": "deepseek_read_url" }
-          ]
+          }
         }
       ]
     },
