@@ -54,7 +54,7 @@ internal sealed class ModelConnection(
             }
 
             if (TryActivate(trimmedKey, activeModel, variant, saveState: variant != current.Variant,
-                    "Connection refresh failed", out var refreshed)) {
+                    "Connection refresh failed") is { } refreshed) {
                 view.WriteInfo($"Connected to {provider.Id} · {refreshed.DisplayName}. Ready.");
             }
 
@@ -78,8 +78,8 @@ internal sealed class ModelConnection(
             return;
         }
 
-        if (TryActivate(trimmedKey, selectedModel, selectedVariant, saveState: true, "Connection failed",
-                out var connected)) {
+        if (TryActivate(trimmedKey, selectedModel, selectedVariant, saveState: true, "Connection failed")
+            is { } connected) {
             view.WriteInfo($"Connected to {provider.Id} · {connected.DisplayName}. Ready.");
         }
     }
@@ -118,7 +118,7 @@ internal sealed class ModelConnection(
             return;
         }
 
-        TryActivate(key, selection.Model, variant, saveState: true, "Model change failed", out _);
+        TryActivate(key, selection.Model, variant, saveState: true, "Model change failed");
     }
 
     public async Task ChangeVariantAsync(CancellationToken ct) {
@@ -142,7 +142,7 @@ internal sealed class ModelConnection(
         var value = await SelectVariantAsync(model, ct);
         if (value is null) return;
 
-        TryActivate(key, model, value, saveState: true, "Change failed", out _);
+        TryActivate(key, model, value, saveState: true, "Change failed");
     }
 
     private Task<string?> SelectVariantAsync(ModelPreset model, CancellationToken ct) => model.Variants.Count == 0
@@ -166,8 +166,8 @@ internal sealed class ModelConnection(
         return items[result.Index];
     }
 
-    private bool TryActivate(string apiKey, ModelPreset model, string? variant, bool saveState, string errorPrefix,
-        out AgentClient activated) {
+    private AgentClient? TryActivate(string apiKey, ModelPreset model, string? variant, bool saveState,
+        string errorPrefix) {
         AgentClient? newAgent = null;
         var previous = state.Current;
         try {
@@ -181,14 +181,12 @@ internal sealed class ModelConnection(
             Agent = newAgent;
             view.SetModelName(newAgent.DisplayName);
             DisposePreviousAgent(oldAgent);
-            activated = newAgent;
-            return true;
+            return newAgent;
         } catch (Exception ex) {
             state.Current = previous;
             newAgent?.Dispose();
             view.WriteError($"{errorPrefix}: {KiteApp.ErrorMessage(ex)}");
-            activated = null!;
-            return false;
+            return null;
         }
     }
 

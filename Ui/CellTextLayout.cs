@@ -92,9 +92,9 @@ internal sealed class CellTextLayout(bool markdown = false) {
         return IsWide(v) ? 2 : 1;
     }
 
-    internal static int VisibleWidth(ReadOnlySpan<char> text) => MeasureVisible(text).Width;
+    public static int VisibleWidth(ReadOnlySpan<char> text) => MeasureVisible(text).Width;
 
-    internal static (int Width, bool HasWide) MeasureVisible(ReadOnlySpan<char> text) {
+    public static (int Width, bool HasWide) MeasureVisible(ReadOnlySpan<char> text) {
         var width = 0;
         var hasWide = false;
         while (!text.IsEmpty) {
@@ -339,7 +339,7 @@ internal sealed class CellTextLayout(bool markdown = false) {
         WrapRendered(text, width, output);
     }
 
-    internal static void WrapRendered(string text, int width, List<string> output) {
+    public static void WrapRendered(string text, int width, List<string> output) {
         if (text.Length == 0) {
             output.Add(string.Empty);
             return;
@@ -474,7 +474,7 @@ internal sealed class CellTextLayout(bool markdown = false) {
         _ => current
     };
 
-    internal static string Sanitize(string text) {
+    public static string Sanitize(string text) {
         var needsSanitize = false;
         foreach (var ch in text) {
             if (ch < 0x20 || ch is >= (char)0x7F and <= (char)0x9F) {

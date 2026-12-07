@@ -139,7 +139,8 @@ internal sealed class SessionManager {
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent),
                 (calls, cancellationToken) => ExecuteToolCallsAsync(transcript, turnSnapshot, calls, cancellationToken),
                 turnCancellation.Token);
-        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { } catch (Exception ex) {
+        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { }
+        catch (Exception ex) {
             failure = ex;
         } finally {
             try {
@@ -165,8 +166,10 @@ internal sealed class SessionManager {
                     shouldAutoCompact = failure is null && !interrupted &&
                                         reply.ContextTokens >= agent.Model.Limit.Context * AutoCompactionThreshold;
 
-                    var status =
-                        $"{(interrupted ? "interrupted — " : "")}{duration.TotalSeconds:F1}s (↑{reply.PromptTokens} ↓{reply.CompletionTokens}{(interrupted ? " ⏹" : "")})";
+                    var usage = $"↑{reply.PromptTokens} ↓{reply.CompletionTokens}";
+                    var status = interrupted
+                        ? $"interrupted — {duration.TotalSeconds:F1}s ({usage} ⏹)"
+                        : $"{duration.TotalSeconds:F1}s ({usage})";
                     transcript.AddInfo(status);
                     if (failure is not null) {
                         transcript.AddError(KiteApp.ErrorMessage(failure));
@@ -340,7 +343,8 @@ internal sealed class SessionManager {
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent, summaryText),
                 null,
                 turnCancellation.Token);
-        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { } catch (Exception ex) {
+        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { }
+        catch (Exception ex) {
             failure = ex;
         } finally {
             cancelled = turnCancellation.IsCancellationRequested;
@@ -547,13 +551,16 @@ internal sealed class SessionManager {
 
             var contextStr = lastPrompt switch {
                 > 0 when model is not null =>
-                    $"{FormatTokens(lastPrompt)} / {FormatTokens(model.Limit.Context)} ({(double)lastPrompt / model.Limit.Context * 100.0:F1}%)",
+                    $"{FormatTokens(lastPrompt)} / {FormatTokens(model.Limit.Context)}" +
+                    $" ({(double)lastPrompt / model.Limit.Context * 100.0:F1}%)",
                 > 0 => FormatTokens(lastPrompt),
                 _ => "-"
             };
 
             var tokensStr = session.PromptTokens > 0
-                ? $"↑{FormatTokens(session.PromptTokens)} ({(double)session.CachedTokens / session.PromptTokens * 100.0:F1}% cached)  ↓{FormatTokens(session.CompletionTokens)}"
+                ? $"↑{FormatTokens(session.PromptTokens)}" +
+                  $" ({(double)session.CachedTokens / session.PromptTokens * 100.0:F1}% cached)" +
+                  $"  ↓{FormatTokens(session.CompletionTokens)}"
                 : "-";
 
             var costStr = model is not null ? $"{model.Cost.Currency}{session.Cost:0.00}" : "-";

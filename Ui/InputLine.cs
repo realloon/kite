@@ -15,7 +15,7 @@ internal sealed class InputLine {
     private int _historyIndex;
     private int _caret;
 
-    internal string Text {
+    public string Text {
         get {
             lock (_gate) {
                 return _text;
@@ -199,7 +199,7 @@ internal sealed class InputLine {
         }
     }
 
-    internal static void AppendPastedChar(char ch, StringBuilder buffer, ref bool lastWasCr) {
+    private static void AppendPastedChar(char ch, StringBuilder buffer, ref bool lastWasCr) {
         var wasCr = lastWasCr;
         lastWasCr = ch == '\r';
 
@@ -210,7 +210,7 @@ internal sealed class InputLine {
         }
     }
 
-    internal void SetText(string text) {
+    public void SetText(string text) {
         lock (_gate) {
             _text = text;
             _caret = text.Length;
@@ -227,7 +227,7 @@ internal sealed class InputLine {
         }
     }
 
-    internal static InputLayout LayoutWithCaret(string text, int caret, bool masked, int width, int available) {
+    private static InputLayout LayoutWithCaret(string text, int caret, bool masked, int width, int available) {
         var lines = new List<string>();
         var current = new StringBuilder(InputPrefix);
         var currentWidth = 0;
@@ -334,7 +334,7 @@ internal sealed class InputLine {
         return new InputLayout(lines, caretRow, caretColumn);
     }
 
-    internal static int PrevElementIndex(string text, int index) {
+    private static int PrevElementIndex(string text, int index) {
         if (index <= 0) {
             return 0;
         }
@@ -354,7 +354,7 @@ internal sealed class InputLine {
         }
     }
 
-    internal static int NextElementIndex(string text, int index) =>
+    private static int NextElementIndex(string text, int index) =>
         index >= text.Length ? text.Length : index + StringInfo.GetNextTextElementLength(text.AsSpan(index));
 
     private void Reset() {

@@ -12,7 +12,7 @@ internal static class AgentFactory {
         .. FileTools.Definitions
     ];
 
-    internal static AgentClient? FromState(ModelCatalog catalog, KiteAuth auth, KiteState state,
+    public static AgentClient? FromState(ModelCatalog catalog, KiteAuth auth, KiteState state,
         string workspaceContext) {
         state.Validate();
         if (state.Current is not { } selection) {
@@ -28,7 +28,7 @@ internal static class AgentFactory {
         return apiKey is null ? null : Create(apiKey, model, selection.Variant, workspaceContext);
     }
 
-    internal static AgentClient Create(string apiKey, ModelPreset model, string? variant, string workspaceContext) {
+    public static AgentClient Create(string apiKey, ModelPreset model, string? variant, string workspaceContext) {
         var instructions = ContextBuilder.Build(model.Instructions, workspaceContext);
         return model.Api switch {
             ModelApi.Responses => new ResponsesAgent(apiKey, model, variant, instructions, LocalTools),

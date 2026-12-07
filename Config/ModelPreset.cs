@@ -79,7 +79,7 @@ internal sealed class ModelPreset {
     public List<JsonElement> Tools { get; set; } = [];
     public required ModelCost Cost { get; init; }
 
-    internal void Bind(ProviderPreset provider) {
+    public void Bind(ProviderPreset provider) {
         ProviderId = provider.Id;
         if (string.IsNullOrWhiteSpace(BaseUrl)) {
             BaseUrl = provider.BaseUrl;

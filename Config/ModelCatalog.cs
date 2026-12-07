@@ -35,7 +35,7 @@ internal sealed class ModelCatalog {
         return new ModelCatalog(catalog.Providers);
     }
 
-    public ProviderPreset? FindProvider(string? providerId) => string.IsNullOrWhiteSpace(providerId)
+    private ProviderPreset? FindProvider(string? providerId) => string.IsNullOrWhiteSpace(providerId)
         ? null
         : Providers.FirstOrDefault(provider => provider.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
 
