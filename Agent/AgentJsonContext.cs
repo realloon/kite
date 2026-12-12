@@ -7,8 +7,6 @@ namespace Kite.Agent;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ResponsesAgent.ResponsesRequest))]
-[JsonSerializable(typeof(CompletionsAgent.CompletionsRequest))]
-[JsonSerializable(typeof(CompletionsAgent.CompletionsToolDto))]
 [JsonSerializable(typeof(GeminiAgent.GenerateContentRequest))]
 [JsonSerializable(typeof(GeminiAgent.GeminiToolDto))]
 [JsonSerializable(typeof(ToolDefinition))]

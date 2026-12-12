@@ -20,13 +20,12 @@ internal sealed class ResponsesAgent(
 
     public override Task<AgentReply> StreamReplyAsync(
         IReadOnlyList<ConversationMessage> conversation,
-        string sessionId,
         Func<AgentEvent, Task> onEvent,
         Func<IReadOnlyList<ToolCall>, CancellationToken, Task<IReadOnlyList<string>>>? executeToolCalls,
         CancellationToken ct) =>
         RunToolLoopAsync(
             conversation.Select(ToInputItem).ToList(),
-            items => StreamRoundAsync(items, sessionId, onEvent, ct),
+            items => StreamRoundAsync(items, onEvent, ct),
             AppendToolRound,
             executeToolCalls,
             ct);
@@ -52,7 +51,6 @@ internal sealed class ResponsesAgent(
 
     private async Task<RoundResult> StreamRoundAsync(
         List<InputItem> items,
-        string sessionId,
         Func<AgentEvent, Task> onEvent,
         CancellationToken ct) {
         var request = new ResponsesRequest {
@@ -66,7 +64,7 @@ internal sealed class ResponsesAgent(
         };
 
         var json = JsonSerializer.SerializeToUtf8Bytes(request, AgentJsonContext.Default.ResponsesRequest);
-        using var httpRequest = CreateRequest(json, sessionId);
+        using var httpRequest = CreateRequest(json);
         using var response = await SendAsync(httpRequest, ct);
 
         var text = new StringBuilder();
@@ -99,8 +97,12 @@ internal sealed class ResponsesAgent(
                     if (root.TryGetProperty("response", out var res) &&
                         res.TryGetProperty("usage", out var usage) &&
                         usage.ValueKind == JsonValueKind.Object) {
-                        (promptTokens, completionTokens, cachedTokens) =
-                            ReadUsage(usage, "input_tokens", "output_tokens", "input_tokens_details");
+                        promptTokens = ReadInt(usage, "input_tokens");
+                        completionTokens = ReadInt(usage, "output_tokens");
+                        cachedTokens = usage.TryGetProperty("input_tokens_details", out var details) &&
+                                       details.ValueKind == JsonValueKind.Object
+                            ? ReadInt(details, "cached_tokens")
+                            : 0;
                     }
 
                     calls = ReadFunctionCalls(root);

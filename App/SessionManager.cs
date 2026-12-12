@@ -135,7 +135,7 @@ internal sealed class SessionManager {
                 conversation = [.. transcript.Session.Messages];
             }
 
-            reply = await agent.StreamReplyAsync(conversation, transcript.Session.Id,
+            reply = await agent.StreamReplyAsync(conversation,
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent),
                 (calls, cancellationToken) => ExecuteToolCallsAsync(transcript, turnSnapshot, calls, cancellationToken),
                 turnCancellation.Token);
@@ -339,7 +339,6 @@ internal sealed class SessionManager {
         try {
             reply = await agent.StreamReplyAsync(
                 conversation,
-                transcript.Session.Id,
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent, summaryText),
                 null,
                 turnCancellation.Token);

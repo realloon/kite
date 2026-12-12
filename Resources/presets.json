@@ -28,46 +28,6 @@
       ]
     },
     {
-      "id": "opencode-go",
-      "baseUrl": "https://opencode.ai/zen/go/v1",
-      "models": [
-        {
-          "id": "deepseek-v4.1-flash",
-          "variants": ["none", "low", "high", "max"],
-          "limit": {
-            "context": 1000000,
-            "output": 384000
-          },
-          "cost": {
-            "peak": {
-              "input": 0.3,
-              "output": 1.2,
-              "cache_read": 0.006
-            },
-            "off_peak": {
-              "input": 0.15,
-              "output": 0.6,
-              "cache_read": 0.003
-            }
-          }
-        },
-        {
-          "id": "glm-5.3-flash",
-          "api": "completions",
-          "variants": ["low", "high", "max"],
-          "limit": {
-            "context": 1000000,
-            "output": 128000
-          },
-          "cost": {
-            "input": 0.15,
-            "output": 0.5,
-            "cache_read": 0.03
-          }
-        }
-      ]
-    },
-    {
       "id": "gemini",
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
       "models": [
@@ -100,21 +60,25 @@
             "cache_read": 0.15
           },
           "tools": [{ "googleSearch": {} }]
-        },
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "models": [
         {
-          "id": "gemini-4-carbon",
-          "api": "gemini",
-          "variants": ["low", "medium", "high"],
+          "id": "meta/muse-ember-1.1:free",
+          "variants": ["minimal", "low", "medium", "high", "xhigh", "max"],
           "limit": {
-            "context": 1000000,
-            "output": 65536
+            "context": 1048576,
+            "output": 524288
           },
           "cost": {
-            "input": 4,
-            "output": 20,
-            "cache_read": 0.2
-          },
-          "tools": [{ "googleSearch": {} }]
+            "input": 0,
+            "output": 0,
+            "cache_read": 0
+          }
         }
       ]
     }

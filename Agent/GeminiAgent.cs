@@ -56,13 +56,12 @@ internal sealed class GeminiAgent : AgentClient {
 
     public override Task<AgentReply> StreamReplyAsync(
         IReadOnlyList<ConversationMessage> conversation,
-        string sessionId,
         Func<AgentEvent, Task> onEvent,
         Func<IReadOnlyList<ToolCall>, CancellationToken, Task<IReadOnlyList<string>>>? executeToolCalls,
         CancellationToken ct) =>
         RunToolLoopAsync(
             BuildContents(conversation),
-            contents => StreamRoundAsync(contents, sessionId, onEvent, ct),
+            contents => StreamRoundAsync(contents, onEvent, ct),
             AppendToolRound,
             executeToolCalls,
             ct);
@@ -87,7 +86,6 @@ internal sealed class GeminiAgent : AgentClient {
 
     private async Task<RoundResult> StreamRoundAsync(
         List<ContentDto> contents,
-        string sessionId,
         Func<AgentEvent, Task> onEvent,
         CancellationToken ct) {
         var request = new GenerateContentRequest {
@@ -99,7 +97,7 @@ internal sealed class GeminiAgent : AgentClient {
         };
 
         var json = JsonSerializer.SerializeToUtf8Bytes(request, AgentJsonContext.Default.GenerateContentRequest);
-        using var httpRequest = CreateRequest(json, sessionId);
+        using var httpRequest = CreateRequest(json);
         using var response = await SendAsync(httpRequest, ct);
 
         var text = new StringBuilder();

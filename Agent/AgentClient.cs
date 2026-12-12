@@ -25,7 +25,6 @@ internal abstract class AgentClient(
 
     public abstract Task<AgentReply> StreamReplyAsync(
         IReadOnlyList<ConversationMessage> conversation,
-        string sessionId,
         Func<AgentEvent, Task> onEvent,
         Func<IReadOnlyList<ToolCall>, CancellationToken, Task<IReadOnlyList<string>>>? executeToolCalls,
         CancellationToken ct);
@@ -60,18 +59,13 @@ internal abstract class AgentClient(
     }
 
     // Pre-serialized for explicit Content-Length; some gateways reject chunked uploads.
-    protected HttpRequestMessage CreateRequest(ReadOnlyMemory<byte> body, string sessionId) {
+    protected HttpRequestMessage CreateRequest(ReadOnlyMemory<byte> body) {
         var content = new ReadOnlyMemoryContent(body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, _endpoint) { Content = content };
         Authenticate(request, apiKey);
         request.Headers.Accept.ParseAdd("text/event-stream");
         request.Headers.UserAgent.ParseAdd($"kite/{KiteVersion.Value}");
-
-        if (Model.ProviderId == "opencode-go") {
-            request.Headers.TryAddWithoutValidation("x-opencode-session", sessionId);
-        }
-
         return request;
     }
 
@@ -105,9 +99,7 @@ internal abstract class AgentClient(
                 var payload = line.AsSpan(5).Trim();
                 if (payload.IsEmpty) continue;
 
-                if (payload.SequenceEqual("[DONE]".AsSpan())) {
-                    return (true, false);
-                }
+                if (payload.SequenceEqual("[DONE]".AsSpan())) break;
 
                 using var document = JsonDocument.Parse(payload.ToString());
                 if (await onPayload(document.RootElement)) {
@@ -121,17 +113,6 @@ internal abstract class AgentClient(
         }
 
         return (false, false);
-    }
-
-    protected static (int Prompt, int Completion, int Cached) ReadUsage(
-        JsonElement usage,
-        string promptKey,
-        string completionKey,
-        string detailsKey) {
-        var cached = usage.TryGetProperty(detailsKey, out var details) && details.ValueKind == JsonValueKind.Object
-            ? ReadInt(details, "cached_tokens")
-            : 0;
-        return (ReadInt(usage, promptKey), ReadInt(usage, completionKey), cached);
     }
 
     protected static int ReadInt(JsonElement value, string name) =>
