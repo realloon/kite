@@ -68,7 +68,7 @@
       "baseUrl": "https://openrouter.ai/api/v1",
       "models": [
         {
-          "id": "meta/muse-ember-1.1:free",
+          "id": "meta/muse-ember-1.1",
           "variants": ["minimal", "low", "medium", "high", "xhigh", "max"],
           "limit": {
             "context": 1048576,

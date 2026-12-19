@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -52,7 +53,7 @@ internal static partial class RunShell {
         } catch (OperationCanceledException) {
             try {
                 process.Kill(entireProcessTree: true);
-            } catch (InvalidOperationException) when (process.HasExited) { }
+            } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
 
             throw;
         }
@@ -80,13 +81,13 @@ internal static partial class RunShell {
     }
 
     private static (string Path, string Arg, string Dialect) ResolveShell() {
-        var shell = Environment.GetEnvironmentVariable("SHELL");
-        if (!string.IsNullOrWhiteSpace(shell)) {
-            var dialect = Path.GetFileNameWithoutExtension(shell).ToLowerInvariant();
-            return (shell, "-c", dialect);
-        }
-
         if (!OperatingSystem.IsWindows()) {
+            var shell = Environment.GetEnvironmentVariable("SHELL");
+            if (!string.IsNullOrWhiteSpace(shell)) {
+                var dialect = Path.GetFileNameWithoutExtension(shell).ToLowerInvariant();
+                return (shell, "-c", dialect);
+            }
+
             return ("/bin/sh", "-c", "sh");
         }
 

@@ -36,15 +36,23 @@ internal static class AnsiText {
 
         var sb = new StringBuilder();
         var currentCell = 0;
+        var capturing = false;
         foreach (var rune in line.EnumerateRunes()) {
             var width = CellTextLayout.CellWidth(rune);
-            if (width == 0) continue;
+            if (width == 0) {
+                if (capturing) {
+                    sb.Append(rune);
+                }
+
+                continue;
+            }
 
             var cellStart = currentCell;
             var cellEnd = currentCell + width;
             currentCell += width;
 
-            if (cellStart < endCol && cellEnd > startCol) {
+            capturing = cellStart < endCol && cellEnd > startCol;
+            if (capturing) {
                 sb.Append(rune);
             }
         }
@@ -74,8 +82,8 @@ internal static class AnsiText {
                 continue;
             }
 
-            var rune = Rune.GetRuneAt(ansiLine, i);
-            i += rune.Utf16SequenceLength;
+            Rune.DecodeFromUtf16(ansiLine.AsSpan(i), out var rune, out var consumed);
+            i += consumed;
             var width = CellTextLayout.CellWidth(rune);
             if (width == 0) {
                 sb.Append(rune);

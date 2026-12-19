@@ -151,10 +151,16 @@ internal sealed class InputLine {
                         _caret = _text.Length;
                         break;
                     case ConsoleKey.UpArrow:
-                        MoveHistoryLocked(-1);
+                        if (!masked) {
+                            MoveHistoryLocked(-1);
+                        }
+
                         break;
                     case ConsoleKey.DownArrow:
-                        MoveHistoryLocked(1);
+                        if (!masked) {
+                            MoveHistoryLocked(1);
+                        }
+
                         break;
                     default:
                         if (key.Key == ConsoleKey.Spacebar || !char.IsControl(key.KeyChar)) {

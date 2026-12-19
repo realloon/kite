@@ -85,10 +85,14 @@ internal sealed class ModelConnection(
     }
 
     public async Task ChangeModelAsync(CancellationToken ct) {
-        var models = catalog.Models
-            .Where(selection => auth.Get(selection.Provider.Id) is not null)
-            .ToArray();
-        if (models.Length == 0) {
+        var models = new List<(ProviderPreset Provider, ModelPreset Model, string ApiKey)>();
+        foreach (var (provider, model) in catalog.Models) {
+            if (auth.Get(provider.Id) is { } apiKey) {
+                models.Add((provider, model, apiKey));
+            }
+        }
+
+        if (models.Count == 0) {
             view.WriteError("No configured models. Run /connect first.");
             return;
         }
@@ -112,13 +116,7 @@ internal sealed class ModelConnection(
             }
         }
 
-        var key = auth.Get(selection.Provider.Id);
-        if (key is null) {
-            view.WriteError($"No API key for {selection.Provider.Id}. Run /connect first.");
-            return;
-        }
-
-        TryActivate(key, selection.Model, variant, saveState: true, "Model change failed");
+        TryActivate(selection.ApiKey, selection.Model, variant, saveState: true, "Model change failed");
     }
 
     public async Task ChangeVariantAsync(CancellationToken ct) {

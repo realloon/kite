@@ -63,9 +63,11 @@ internal sealed class KiteApp : IAsyncDisposable {
         switch (command?.Name) {
             case "/connect" when EnsureNoStreaming("connection"):
                 await _models.ConnectAsync(ct);
+                _sessions.RefreshCost();
                 break;
             case "/model" when EnsureNoStreaming("model"):
                 await _models.ChangeModelAsync(ct);
+                _sessions.RefreshCost();
                 break;
             case "/variants" when EnsureNoStreaming("variant"):
                 await _models.ChangeVariantAsync(ct);
@@ -76,7 +78,7 @@ internal sealed class KiteApp : IAsyncDisposable {
                 await _sessions.UndoAsync();
                 break;
             case "/compact":
-                await _sessions.CompactAsync(argument, ct);
+                _sessions.StartCompaction(argument, ct);
                 break;
             case "/new":
                 _sessions.NewSession();

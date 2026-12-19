@@ -2,8 +2,8 @@ namespace Kite.Ui;
 
 internal sealed record SlashCommand(string Name, string Description, params string[] Aliases) {
     public bool Matches(string input) =>
-        Name.Equals(input, StringComparison.Ordinal) ||
-        Aliases.Contains(input, StringComparer.Ordinal);
+        Name.Equals(input, StringComparison.OrdinalIgnoreCase) ||
+        Aliases.Contains(input, StringComparer.OrdinalIgnoreCase);
 
     public bool MatchesPrefix(string query) =>
         Name.StartsWith(query, StringComparison.OrdinalIgnoreCase) ||

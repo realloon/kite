@@ -111,6 +111,9 @@ internal sealed class ResponsesAgent(
                 case "response.failed":
                     failure = TryReadFailureMessage(root) ?? "Unknown error";
                     return true;
+                case "error":
+                    failure = ReadErrorMessage(root) ?? "Unknown error";
+                    return true;
                 default:
                     return false;
             }
@@ -147,7 +150,9 @@ internal sealed class ResponsesAgent(
 
     private static List<ToolCall> ReadFunctionCalls(JsonElement root) {
         if (!root.TryGetProperty("response", out var response) ||
-            !response.TryGetProperty("output", out var output)) {
+            response.ValueKind != JsonValueKind.Object ||
+            !response.TryGetProperty("output", out var output) ||
+            output.ValueKind != JsonValueKind.Array) {
             return [];
         }
 

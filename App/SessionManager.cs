@@ -105,7 +105,8 @@ internal sealed class SessionManager {
             return;
         }
 
-        var prompt = extra.Length == 0 ? skill.Content : $"{skill.Content}\n\n{extra}";
+        var content = SkillTool.Format(skill);
+        var prompt = extra.Length == 0 ? content : $"{content}\n\n{extra}";
         StartTurn(prompt, ct, displayText: input);
     }
 
@@ -147,21 +148,25 @@ internal sealed class SessionManager {
                 lock (_gate) {
                     var interrupted = turnCancellation.IsCancellationRequested;
                     string? saveFailure = null;
+                    var duration = transcript.CompleteTurn();
+                    transcript.PushUndo(turnSnapshot);
                     try {
                         var assistantText = transcript.CurrentAssistantText;
                         if (assistantText.Length > 0) {
                             _store.Append(transcript.Session, [ConversationMessage.Assistant(assistantText)]);
                         }
+
+                        if (reply.ContextTokens > 0) {
+                            transcript.Session.LastPromptTokens = reply.ContextTokens;
+                        }
+
+                        RecordUsageLocked(transcript, agent, reply, refreshCost: true);
                     } catch (Exception ex) {
                         saveFailure = $"Could not save session: {KiteApp.ErrorMessage(ex)}";
                         transcript.AddError(saveFailure);
                         saveException = ex;
                         rethrowSaveException = _stopping;
                     }
-
-                    var duration = transcript.CompleteTurn();
-                    transcript.PushUndo(turnSnapshot);
-                    RecordUsageLocked(transcript, agent, reply, reply.ContextTokens, refreshCost: true);
 
                     shouldAutoCompact = failure is null && !interrupted &&
                                         reply.ContextTokens >= agent.Model.Limit.Context * AutoCompactionThreshold;
@@ -203,7 +208,7 @@ internal sealed class SessionManager {
         }
 
         if (shouldAutoCompact) {
-            await CompactAsync(string.Empty, CancellationToken.None, transcript);
+            StartCompaction(string.Empty, CancellationToken.None, transcript);
         }
     }
 
@@ -283,18 +288,17 @@ internal sealed class SessionManager {
         }
     }
 
-    public async Task CompactAsync(string focus, CancellationToken ct, SessionTranscript? targetTranscript = null) {
-        var agent = _models.Agent;
-        if (agent is null) {
-            _view.WriteError("No API key. Run /connect first.");
-            return;
-        }
-
-        var transcript = targetTranscript ?? _activeTranscript;
-        CompactionService.CompactionSplit split;
+    public void StartCompaction(string focus, CancellationToken ct, SessionTranscript? targetTranscript = null) {
         lock (_gate) {
             if (_stopping) return;
 
+            var agent = _models.Agent;
+            if (agent is null) {
+                _view.WriteError("No API key. Run /connect first.");
+                return;
+            }
+
+            var transcript = targetTranscript ?? _activeTranscript;
             if (transcript.IsStreaming) {
                 _view.WriteError("Cannot compact while generation is running. Press Esc to stop first.");
                 return;
@@ -305,36 +309,41 @@ internal sealed class SessionManager {
                 return;
             }
 
-            var candidate = CompactionService.TrySplit(transcript.Session.Messages);
-            if (candidate is null) {
+            var split = CompactionService.TrySplit(transcript.Session.Messages);
+            if (split is null) {
                 _view.WriteError(
                     $"Nothing to compact: the last {CompactionService.KeepRecentTurns} turns are kept verbatim.");
                 return;
             }
 
-            split = candidate;
-        }
+            var conversation = new List<ConversationMessage>(split.Older.Count + 1);
+            conversation.AddRange(split.Older);
+            conversation.Add(ConversationMessage.User(CompactionService.BuildInstruction(split.PreviousSummary, focus)));
 
-        var conversation = new List<ConversationMessage>(split.Older.Count + 1);
-        conversation.AddRange(split.Older);
-        conversation.Add(ConversationMessage.User(CompactionService.BuildInstruction(split.PreviousSummary, focus)));
-
-        var turnCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        int entryCountBefore;
-        lock (_gate) {
-            entryCountBefore = transcript.EntryCount;
+            var turnCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var entryCountBefore = transcript.EntryCount;
             transcript.AddInfo(CompactionService.DividerText);
             transcript.TurnCancellation = turnCancellation;
             transcript.StartTurn();
-            if (ReferenceEquals(_activeTranscript, transcript)) {
+            if (IsActiveViewLocked(transcript)) {
                 _view.StartAssistantTurn();
             }
-        }
 
+            transcript.TurnTask = RunCompactionAsync(
+                transcript, agent, split, conversation, entryCountBefore, turnCancellation);
+        }
+    }
+
+    private async Task RunCompactionAsync(
+        SessionTranscript transcript,
+        AgentClient agent,
+        CompactionService.CompactionSplit split,
+        IReadOnlyList<ConversationMessage> conversation,
+        int entryCountBefore,
+        CancellationTokenSource turnCancellation) {
         var reply = AgentReply.Empty;
         var summaryText = new StringBuilder();
         Exception? failure = null;
-        bool cancelled;
 
         try {
             reply = await agent.StreamReplyAsync(
@@ -346,58 +355,73 @@ internal sealed class SessionManager {
         catch (Exception ex) {
             failure = ex;
         } finally {
-            cancelled = turnCancellation.IsCancellationRequested;
+            var cancelled = turnCancellation.IsCancellationRequested;
             lock (_gate) {
                 transcript.CompleteTurn();
                 if (ReferenceEquals(transcript.TurnCancellation, turnCancellation)) {
                     transcript.TurnCancellation = null;
                 }
+
+                string? abortMessage = null;
+                var abortIsError = true;
+
+                if (cancelled) {
+                    abortMessage = "Compaction cancelled.";
+                    abortIsError = false;
+                } else if (failure is not null) {
+                    abortMessage = $"Compaction failed: {KiteApp.ErrorMessage(failure)}";
+                } else {
+                    var cleanedSummary = CompactionService.CleanSummaryText(summaryText.ToString());
+                    if (string.IsNullOrWhiteSpace(cleanedSummary)) {
+                        abortMessage = "Compaction produced an empty summary. Session unchanged.";
+                    } else {
+                        try {
+                            transcript.Session.LastPromptTokens = 0;
+                            RecordUsageLocked(transcript, agent, reply, refreshCost: false);
+
+                            // ponytail: replacing the file reclaims the shadowed messages now and keeps Load free of
+                            // folding; an appended checkpoint would preserve them and defer both.
+                            _store.RewriteMessages(transcript.Session,
+                                CompactionService.CreateCompactedMessages(cleanedSummary, split.Retained));
+                            transcript.DiscardUndo();
+                        } catch (Exception ex) {
+                            abortMessage = $"Compaction failed: {KiteApp.ErrorMessage(ex)}";
+                        }
+                    }
+                }
+
+                if (abortMessage is not null) {
+                    transcript.TruncateEntries(entryCountBefore);
+                }
+
+                if (IsActiveViewLocked(transcript)) {
+                    _view.EndAssistantTurn();
+                    SyncActiveViewLocked();
+                    if (abortMessage is not null) {
+                        if (abortIsError) {
+                            _view.WriteError(abortMessage);
+                        } else {
+                            _view.WriteInfo(abortMessage);
+                        }
+                    }
+                }
             }
 
             turnCancellation.Dispose();
         }
+    }
 
-        if (cancelled) {
-            AbortCompaction(transcript, entryCountBefore, "Compaction cancelled.", error: false);
-            return;
-        }
-
-        if (failure is not null) {
-            AbortCompaction(transcript, entryCountBefore, $"Compaction failed: {KiteApp.ErrorMessage(failure)}",
-                error: true);
-            return;
-        }
-
-        var cleanedSummary = CompactionService.CleanSummaryText(summaryText.ToString());
-        if (string.IsNullOrWhiteSpace(cleanedSummary)) {
-            AbortCompaction(transcript, entryCountBefore, "Compaction produced an empty summary. Session unchanged.",
-                error: true);
-            return;
-        }
-
+    public void RefreshCost() {
         lock (_gate) {
-            RecordUsageLocked(transcript, agent, reply, lastPromptTokens: 0, refreshCost: false);
-
-            // ponytail: replacing the file reclaims the shadowed messages now and keeps Load free of
-            // folding; an appended checkpoint would preserve them and defer both.
-            _store.RewriteMessages(transcript.Session,
-                CompactionService.CreateCompactedMessages(cleanedSummary, split.Retained));
-            transcript.DiscardUndo();
-
-            if (IsActiveViewLocked(transcript)) {
-                _view.EndAssistantTurn();
-                SyncActiveViewLocked();
-            }
+            RefreshSessionCostLocked(_activeTranscript);
         }
     }
 
-    private void RecordUsageLocked(SessionTranscript transcript, AgentClient agent, AgentReply reply,
-        int lastPromptTokens, bool refreshCost) {
+    private void RecordUsageLocked(SessionTranscript transcript, AgentClient agent, AgentReply reply, bool refreshCost) {
         var cachedTokens = Math.Clamp(reply.CachedTokens, 0, reply.PromptTokens);
         transcript.Session.PromptTokens += reply.PromptTokens;
         transcript.Session.CompletionTokens += reply.CompletionTokens;
         transcript.Session.CachedTokens += cachedTokens;
-        transcript.Session.LastPromptTokens = lastPromptTokens;
 
         var price = agent.Model.Cost.CurrentPrice();
         var uncached = Math.Max(0, reply.PromptTokens - cachedTokens);
@@ -408,21 +432,6 @@ internal sealed class SessionManager {
         _store.SaveCost(transcript.Session);
         if (refreshCost && IsActiveViewLocked(transcript)) {
             RefreshSessionCostLocked(transcript);
-        }
-    }
-
-    private void AbortCompaction(SessionTranscript transcript, int entryCount, string message, bool error) {
-        lock (_gate) {
-            transcript.TruncateEntries(entryCount);
-            if (!IsActiveViewLocked(transcript)) return;
-
-            _view.EndAssistantTurn();
-            SyncActiveViewLocked();
-            if (error) {
-                _view.WriteError(message);
-            } else {
-                _view.WriteInfo(message);
-            }
         }
     }
 

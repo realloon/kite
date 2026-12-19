@@ -35,17 +35,16 @@ internal sealed class ModelCatalog {
         return new ModelCatalog(catalog.Providers);
     }
 
-    private ProviderPreset? FindProvider(string? providerId) => string.IsNullOrWhiteSpace(providerId)
-        ? null
-        : Providers.FirstOrDefault(provider => provider.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
+    private ProviderPreset? FindProvider(string providerId) => Providers
+        .FirstOrDefault(provider => provider.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
 
-    public ModelPreset? FindModel(string? providerId, string? modelId) => FindProvider(providerId)?.Models
+    public ModelPreset? FindModel(string providerId, string modelId) => FindProvider(providerId)?.Models
         .FirstOrDefault(model => model.Id.Equals(modelId, StringComparison.OrdinalIgnoreCase));
 
     public (ProviderPreset Provider, ModelPreset Model) ResolveSelection(ModelSelection selection) {
         var provider = FindProvider(selection.Provider)
                        ?? throw new InvalidOperationException($"Unknown provider '{selection.Provider}' in state.json");
-        var model = FindModel(provider.Id, selection.Model)
+        var model = provider.Models.FirstOrDefault(m => m.Id.Equals(selection.Model, StringComparison.OrdinalIgnoreCase))
                     ?? throw new InvalidOperationException(
                         $"Unknown model '{selection.Model}' for provider '{provider.Id}' in state.json");
         return (provider, model);

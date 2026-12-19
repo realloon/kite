@@ -46,7 +46,9 @@ internal abstract class AgentClient(
                 promptTokens += round.PromptTokens;
                 completionTokens += round.CompletionTokens;
                 cachedTokens += round.CachedTokens;
-                contextTokens = round.PromptTokens;
+                if (round.PromptTokens > 0) {
+                    contextTokens = round.PromptTokens;
+                }
 
                 if (round.Interrupted || round.Calls.Count == 0 || executeToolCalls is null) break;
 

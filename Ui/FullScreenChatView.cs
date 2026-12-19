@@ -144,7 +144,9 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
             }
 
             _streaming = false;
-            _statusText = string.Empty;
+            if (_statusText.Equals("Esc to stop", StringComparison.Ordinal)) {
+                _statusText = string.Empty;
+            }
             FinalizeActiveEntriesLocked();
             _dirty = true;
         }
@@ -189,11 +191,15 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
                 recordHistory: false,
                 choiceCancellation.Token);
 
-            return _choiceDeleteIndex >= 0
-                ? new ChoiceResult(_choiceDeleteIndex, true)
-                : selected is null ? null : new ChoiceResult(_selectedChoiceIndex, false);
+            lock (_gate) {
+                return _choiceDeleteIndex >= 0
+                    ? new ChoiceResult(_choiceDeleteIndex, true)
+                    : selected is null ? null : new ChoiceResult(_selectedChoiceIndex, false);
+            }
         } catch (OperationCanceledException) when (choiceCancellation.IsCancellationRequested) {
-            return _choiceDeleteIndex >= 0 ? new ChoiceResult(_choiceDeleteIndex, true) : null;
+            lock (_gate) {
+                return _choiceDeleteIndex >= 0 ? new ChoiceResult(_choiceDeleteIndex, true) : null;
+            }
         } finally {
             lock (_gate) {
                 _choiceOptions = null;
@@ -311,17 +317,19 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
                     var width = Console.WindowWidth;
                     var height = Console.WindowHeight;
-                    if (width != lastWidth || height != lastHeight) {
-                        ReflowLocked(width);
-                        _lastFrameRows = null;
-                        lastWidth = width;
-                        lastHeight = height;
-                        _dirty = true;
-                    }
+                    if (width >= 4 && height >= 4) {
+                        if (width != lastWidth || height != lastHeight) {
+                            ReflowLocked(width);
+                            _lastFrameRows = null;
+                            lastWidth = width;
+                            lastHeight = height;
+                            _dirty = true;
+                        }
 
-                    if (_dirty) {
-                        _dirty = false;
-                        frame = RenderFrameLocked(width, height);
+                        if (_dirty) {
+                            _dirty = false;
+                            frame = RenderFrameLocked(width, height);
+                        }
                     }
                 }
 
@@ -487,6 +495,17 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
             return [];
         }
 
+        var filteredIndices = SyncChoiceFilterLocked();
+        if (filteredIndices.Count == 0) {
+            selectedFilteredIndex = -1;
+            return [new SuggestionItem("(no matching options)", string.Empty)];
+        }
+
+        selectedFilteredIndex = _choiceIndex;
+        return [.. filteredIndices.Select(index => ToSuggestion(_choiceOptions[index]))];
+    }
+
+    private List<int> SyncChoiceFilterLocked() {
         var query = _input.Text.Trim();
         var filteredIndices = GetFilteredChoiceIndicesLocked(query);
 
@@ -498,15 +517,12 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
         if (filteredIndices.Count == 0) {
             _choiceIndex = -1;
-            selectedFilteredIndex = -1;
-            return [new SuggestionItem("(no matching options)", string.Empty)];
+        } else {
+            _choiceIndex = Math.Clamp(_choiceIndex, 0, filteredIndices.Count - 1);
+            _selectedChoiceIndex = filteredIndices[_choiceIndex];
         }
 
-        _choiceIndex = Math.Clamp(_choiceIndex, 0, filteredIndices.Count - 1);
-        _selectedChoiceIndex = filteredIndices[_choiceIndex];
-        selectedFilteredIndex = _choiceIndex;
-
-        return [.. filteredIndices.Select(index => ToSuggestion(_choiceOptions[index]))];
+        return filteredIndices;
     }
 
     private static List<string> BuildMenuLines(int width, int height, IReadOnlyList<SuggestionItem> items, int selected) {
@@ -520,21 +536,22 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
         }
 
         var start = Math.Clamp(selected - visibleCount / 2, 0, items.Count - visibleCount);
-        var nameWidth = items.Max(item => item.Name.Length) + 2;
+        var nameWidth = items.Max(item => CellTextLayout.CellWidth(item.Name)) + 2;
         var divider = $"\e[2m{new string('─', width)}\e[0m";
         var lines = new List<string>(visibleCount + 2) { divider };
 
         for (var row = 0; row < visibleCount; row++) {
             var index = start + row;
             var item = items[index];
-            var name = CellTextLayout.Clip($"  {item.Name.PadRight(nameWidth)}", width);
+            var pad = Math.Max(0, nameWidth - CellTextLayout.CellWidth(item.Name));
+            var name = CellTextLayout.Clip($"  {item.Name}{new string(' ', pad)}", width);
             var description = CellTextLayout.Clip(item.Description,
                 Math.Max(0, width - CellTextLayout.CellWidth(name)));
             lines.Add(StyleMenuItem(
                 $"{name}{description}",
                 index == selected,
                 nameStart: 2,
-                nameEnd: 2 + item.Name.Length));
+                nameEnd: Math.Min(2 + item.Name.Length, name.Length)));
         }
 
         lines.Add(divider);
@@ -744,7 +761,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
         }
 
         if (key.Key == ConsoleKey.Escape && onEscape?.Invoke() == true) {
-            return false;
+            return true;
         }
 
         if (key.Key == ConsoleKey.O && (key.Modifiers & ConsoleModifiers.Control) != 0) {
@@ -789,7 +806,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
     private bool HandleChoiceKey(ConsoleKeyInfo key, CancellationTokenSource ct) {
         lock (_gate) {
-            if (_choiceOptions is not { Count: > 0 } choices) {
+            if (_choiceOptions is not { Count: > 0 }) {
                 return false;
             }
 
@@ -799,7 +816,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
                 return true;
             }
 
-            var filteredIndices = GetFilteredChoiceIndicesLocked(_input.Text.Trim());
+            var filteredIndices = SyncChoiceFilterLocked();
 
             switch (key.Key) {
                 case ConsoleKey.D when ctrl:
@@ -826,7 +843,6 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
                     }
 
                     _selectedChoiceIndex = filteredIndices[_choiceIndex];
-                    _input.SetText(choices[_selectedChoiceIndex]);
                     _dirty = true;
                     return false;
                 default:
@@ -948,7 +964,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
         _selectionEnd = null;
         _isSelecting = false;
         if (_statusText.Equals("Copied to clipboard", StringComparison.Ordinal)) {
-            _statusText = string.Empty;
+            _statusText = _streaming ? "Esc to stop" : string.Empty;
         }
 
         _dirty = true;

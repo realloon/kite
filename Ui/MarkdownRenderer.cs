@@ -18,7 +18,7 @@ internal static class MarkdownRenderer {
 
         var result = new StringBuilder(text.Length);
         var lineStart = allowListMarker;
-        var bold = false;
+        var boldChar = '\0';
 
         for (var index = 0; index < text.Length;) {
             if (lineStart && TryReadListMarker(text, index, out var markerEnd)) {
@@ -29,9 +29,15 @@ internal static class MarkdownRenderer {
                 continue;
             }
 
-            if (IsStrongMarker(text, index, bold)) {
-                result.Append(bold ? BoldClose : BoldOpen);
-                bold = !bold;
+            if (IsStrongMarker(text, index, boldChar)) {
+                if (boldChar != '\0') {
+                    result.Append(BoldClose);
+                    boldChar = '\0';
+                } else {
+                    result.Append(BoldOpen);
+                    boldChar = text[index];
+                }
+
                 index += 2;
                 lineStart = false;
                 continue;
@@ -43,7 +49,7 @@ internal static class MarkdownRenderer {
             lineStart = allowListMarker && value == '\n';
         }
 
-        if (bold) {
+        if (boldChar != '\0') {
             result.Append(BoldClose);
         }
 
@@ -65,13 +71,13 @@ internal static class MarkdownRenderer {
         return true;
     }
 
-    private static bool IsStrongMarker(string text, int start, bool bold) {
+    private static bool IsStrongMarker(string text, int start, char boldChar) {
         if (start + 1 >= text.Length || text[start] is not ('*' or '_') || text[start] != text[start + 1]) {
             return false;
         }
 
-        if (bold) {
-            return start > 0 && !char.IsWhiteSpace(text[start - 1]);
+        if (boldChar != '\0') {
+            return text[start] == boldChar && start > 0 && !char.IsWhiteSpace(text[start - 1]);
         }
 
         return start + 2 < text.Length &&

@@ -36,15 +36,17 @@ internal static class SkillTool {
             throw new InvalidOperationException($"skill '{name}' not found or not available for automatic invocation");
         }
 
-        return $"""
-                <skill_content name="{skill.Name}">
-                # Skill: {skill.Name}
-
-                {skill.Content}
-
-                Base directory for this skill: {skill.Directory}
-                Relative paths in this skill are relative to this base directory.
-                </skill_content>
-                """;
+        return Format(skill);
     }
+
+    public static string Format(Skill skill) => $"""
+                                                 <skill_content name="{skill.Name}">
+                                                 # Skill: {skill.Name}
+
+                                                 {skill.Content}
+
+                                                 Base directory for this skill: {skill.Directory}
+                                                 Relative paths in this skill are relative to this base directory.
+                                                 </skill_content>
+                                                 """;
 }

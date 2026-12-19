@@ -24,7 +24,7 @@ internal static class FileTools {
                                             *** Begin Patch
                                             *** Add File: <path>        followed by one + line per line of the new file
                                             *** Update File: <path>     followed by one or more hunks
-                                            @@ <anchor>                 optional; edits the first block found after this line
+                                            @@ [anchor]                 starts a hunk; optional anchor edits the first block found after this line
                                              <context line>             an unchanged line
                                             -<removed line>
                                             +<added line>
@@ -282,7 +282,8 @@ internal static class FileTools {
             index += 1;
             var hunks = new List<PatchHunk>();
             while (index < end && lines[index].StartsWith("@@", StringComparison.Ordinal)) {
-                var context = lines[index].Length == 2 ? null : lines[index][2..].Trim();
+                var trimmed = lines[index][2..].Trim();
+                var context = trimmed.Length == 0 ? null : trimmed;
                 index += 1;
                 var oldLines = new List<string>();
                 var newLines = new List<string>();
@@ -335,7 +336,7 @@ internal static class FileTools {
         var cursor = 0;
         foreach (var hunk in hunks) {
             if (hunk.Context is not null) {
-                var contextIndex = FindSequence(lines, [hunk.Context], cursor);
+                var contextIndex = FindContext(lines, hunk.Context, cursor);
                 if (contextIndex < 0) {
                     throw new InvalidOperationException($"failed to find context '{hunk.Context}' in {displayPath}");
                 }
@@ -379,6 +380,16 @@ internal static class FileTools {
         }
 
         return lines;
+    }
+
+    private static int FindContext(List<string> lines, string context, int start) {
+        for (var index = Math.Max(0, start); index < lines.Count; index++) {
+            if (lines[index].AsSpan().Trim().Equals(context, StringComparison.Ordinal)) {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static int FindSequence(List<string> lines, IReadOnlyList<string> sequence, int start) {

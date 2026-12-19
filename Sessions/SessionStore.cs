@@ -131,7 +131,12 @@ internal sealed class SessionStore(string workspace) {
         }
 
         if (title.Length > TitleLength) {
-            title = $"{title[..(TitleLength - 1)]}…";
+            var cut = TitleLength - 1;
+            if (char.IsHighSurrogate(title[cut - 1])) {
+                cut -= 1;
+            }
+
+            title = $"{title[..cut]}…";
         }
 
         return $"{(active ? "* " : "  ")}{title}\t{session.Id[..8]}";
