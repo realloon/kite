@@ -92,16 +92,17 @@ internal sealed class SessionTranscript(Session session) {
         AddEntry(TranscriptEntryKind.Tool, line);
     }
 
-    public TimeSpan CompleteTurn() {
+    public (TimeSpan Duration, string AssistantText) CompleteTurn() {
         if (!IsStreaming || TurnElapsed is null) {
             throw new InvalidOperationException("Session has no streaming turn");
         }
 
         var elapsed = TurnElapsed.Elapsed;
+        var assistantText = CurrentAssistantText;
         IsStreaming = false;
         FinalizeActiveEntries();
         TurnElapsed = null;
-        return elapsed;
+        return (elapsed, assistantText);
     }
 
     public void AddInfo(string text) => AddEntry(TranscriptEntryKind.Info, text);

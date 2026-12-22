@@ -148,10 +148,9 @@ internal sealed class SessionManager {
                 lock (_gate) {
                     var interrupted = turnCancellation.IsCancellationRequested;
                     string? saveFailure = null;
-                    var duration = transcript.CompleteTurn();
+                    var (duration, assistantText) = transcript.CompleteTurn();
                     transcript.PushUndo(turnSnapshot);
                     try {
-                        var assistantText = transcript.CurrentAssistantText;
                         if (assistantText.Length > 0) {
                             _store.Append(transcript.Session, [ConversationMessage.Assistant(assistantText)]);
                         }
