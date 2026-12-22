@@ -147,6 +147,7 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
             if (_statusText.Equals("Esc to stop", StringComparison.Ordinal)) {
                 _statusText = string.Empty;
             }
+
             FinalizeActiveEntriesLocked();
             _dirty = true;
         }
@@ -194,7 +195,9 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
             lock (_gate) {
                 return _choiceDeleteIndex >= 0
                     ? new ChoiceResult(_choiceDeleteIndex, true)
-                    : selected is null ? null : new ChoiceResult(_selectedChoiceIndex, false);
+                    : selected is null
+                        ? null
+                        : new ChoiceResult(_selectedChoiceIndex, false);
             }
         } catch (OperationCanceledException) when (choiceCancellation.IsCancellationRequested) {
             lock (_gate) {
@@ -340,7 +343,8 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
                 await timer.WaitForNextTickAsync(cancellationToken);
             }
-        } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+        }
     }
 
     private string RenderFrameLocked(int width, int height) {
@@ -525,7 +529,8 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
         return filteredIndices;
     }
 
-    private static List<string> BuildMenuLines(int width, int height, IReadOnlyList<SuggestionItem> items, int selected) {
+    private static List<string>
+        BuildMenuLines(int width, int height, IReadOnlyList<SuggestionItem> items, int selected) {
         if (items.Count == 0) {
             return [];
         }
@@ -1017,7 +1022,8 @@ internal sealed class FullScreenChatView(string modelLabel, IReadOnlyList<(strin
 
         try {
             task.GetAwaiter().GetResult();
-        } catch (OperationCanceledException) { }
+        } catch (OperationCanceledException) {
+        }
     }
 
     private sealed class TerminalSession : IDisposable {

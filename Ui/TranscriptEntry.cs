@@ -15,6 +15,7 @@ internal sealed class TranscriptEntry(TranscriptEntryKind kind, bool expanded = 
     private readonly CellTextLayout? _layout = kind == TranscriptEntryKind.Tool
         ? null
         : new(markdown: kind == TranscriptEntryKind.Assistant);
+
     private string _singleLine = string.Empty;
     private int _screenWidth = 1;
 

@@ -13,7 +13,8 @@ internal static class Clipboard {
             var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
             Console.Out.Write($"\e]52;c;{base64}\a");
             Console.Out.Flush();
-        } catch (IOException) { }
+        } catch (IOException) {
+        }
 
         if (OperatingSystem.IsMacOS()) {
             PipeTo("pbcopy", string.Empty, text);
@@ -39,6 +40,7 @@ internal static class Clipboard {
             process.StandardInput.Write(text);
             process.StandardInput.Close();
             process.WaitForExit(500);
-        } catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException) { }
+        } catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException) {
+        }
     }
 }

@@ -75,7 +75,8 @@ internal sealed class GeminiAgent : AgentClient {
         }
 
         foreach (var call in round.Calls) {
-            AppendPart(contents, "model", ToFunctionCallPart(call.Id, call.Name, call.Arguments, call.ThoughtSignature));
+            AppendPart(contents, "model",
+                ToFunctionCallPart(call.Id, call.Name, call.Arguments, call.ThoughtSignature));
         }
 
         for (var i = 0; i < round.Calls.Count; i++) {

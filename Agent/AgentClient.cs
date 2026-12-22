@@ -55,7 +55,8 @@ internal abstract class AgentClient(
                 var outputs = await executeToolCalls(round.Calls, ct);
                 appendToolRound(items, round, outputs);
             }
-        } catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+        }
 
         return new AgentReply(promptTokens, completionTokens, cachedTokens, contextTokens);
     }

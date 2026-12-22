@@ -13,10 +13,13 @@ namespace Kite.Agent;
 internal abstract record ConversationMessage {
     public static UserMessage User(string text) => new(text);
     public static AssistantMessage Assistant(string text) => new(text);
+
     public static FunctionCallMessage FunctionCall(ToolCall call) =>
         new(call.Id, call.Name, call.Arguments, call.ThoughtSignature);
+
     public static FunctionCallOutputMessage FunctionCallOutput(ToolCall call, string output) =>
         new(call.Id, call.Name, output);
+
     public static SummaryMessage Summary(string summary) => new(summary);
 }
 

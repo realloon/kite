@@ -188,8 +188,7 @@ internal sealed class ResponsesAgent(
         public string? Role { get; init; }
         public string? Content { get; init; }
 
-        [JsonPropertyName("call_id")]
-        public string? CallId { get; init; }
+        [JsonPropertyName("call_id")] public string? CallId { get; init; }
 
         public string? Name { get; init; }
         public string? Arguments { get; init; }

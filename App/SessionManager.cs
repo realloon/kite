@@ -140,8 +140,8 @@ internal sealed class SessionManager {
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent),
                 (calls, cancellationToken) => ExecuteToolCallsAsync(transcript, turnSnapshot, calls, cancellationToken),
                 turnCancellation.Token);
-        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { }
-        catch (Exception ex) {
+        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) {
+        } catch (Exception ex) {
             failure = ex;
         } finally {
             try {
@@ -317,7 +317,8 @@ internal sealed class SessionManager {
 
             var conversation = new List<ConversationMessage>(split.Older.Count + 1);
             conversation.AddRange(split.Older);
-            conversation.Add(ConversationMessage.User(CompactionService.BuildInstruction(split.PreviousSummary, focus)));
+            conversation.Add(
+                ConversationMessage.User(CompactionService.BuildInstruction(split.PreviousSummary, focus)));
 
             var turnCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var entryCountBefore = transcript.EntryCount;
@@ -350,8 +351,8 @@ internal sealed class SessionManager {
                 agentEvent => HandleAgentEventAsync(transcript, agentEvent, summaryText),
                 null,
                 turnCancellation.Token);
-        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) { }
-        catch (Exception ex) {
+        } catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested) {
+        } catch (Exception ex) {
             failure = ex;
         } finally {
             var cancelled = turnCancellation.IsCancellationRequested;
@@ -416,7 +417,8 @@ internal sealed class SessionManager {
         }
     }
 
-    private void RecordUsageLocked(SessionTranscript transcript, AgentClient agent, AgentReply reply, bool refreshCost) {
+    private void RecordUsageLocked(SessionTranscript transcript, AgentClient agent, AgentReply reply,
+        bool refreshCost) {
         var cachedTokens = Math.Clamp(reply.CachedTokens, 0, reply.PromptTokens);
         transcript.Session.PromptTokens += reply.PromptTokens;
         transcript.Session.CompletionTokens += reply.CompletionTokens;

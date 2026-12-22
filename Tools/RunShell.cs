@@ -53,7 +53,8 @@ internal static partial class RunShell {
         } catch (OperationCanceledException) {
             try {
                 process.Kill(entireProcessTree: true);
-            } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+            } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) {
+            }
 
             throw;
         }

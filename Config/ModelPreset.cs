@@ -68,8 +68,7 @@ internal sealed class ModelPreset {
     public required string Id { get; init; }
     public ModelApi Api { get; set; } = ModelApi.Responses;
 
-    [JsonIgnore]
-    public string ProviderId { get; private set; } = string.Empty;
+    [JsonIgnore] public string ProviderId { get; private set; } = string.Empty;
 
     public string BaseUrl { get; set; } = string.Empty;
     public ModelLimit Limit { get; set; } = new();

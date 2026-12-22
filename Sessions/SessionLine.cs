@@ -13,10 +13,15 @@ internal sealed record HeaderLine(string Id, string Workspace, DateTimeOffset Cr
 
 internal sealed record StateLine(
     DateTimeOffset UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal Cost,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int PromptTokens,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int CompletionTokens,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int CachedTokens,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int LastPromptTokens) : SessionLine;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    decimal Cost,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int PromptTokens,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int CompletionTokens,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int CachedTokens,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int LastPromptTokens) : SessionLine;
 
 internal sealed record MessagesLine(DateTimeOffset UpdatedAt, List<ConversationMessage> Messages) : SessionLine;
