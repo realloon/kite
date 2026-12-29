@@ -14,6 +14,7 @@ internal static class Paths {
 
     public static string Auth => Path.Combine(DataDirectory, "auth.json");
     public static string State => Path.Combine(DataDirectory, "state.json");
+    public static string Providers => Path.Combine(DataDirectory, "providers.json");
     public static string Sessions => Path.Combine(DataDirectory, "sessions");
     public static string GlobalSkills => Path.Combine(DataDirectory, "skills");
     public static string GlobalInstructions => Path.Combine(DataDirectory, "AGENTS.md");
